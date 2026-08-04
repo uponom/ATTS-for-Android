@@ -77,6 +77,36 @@ class MlLanguageAnalyzerTest {
         }
 
     @Test
+    fun `uses a same script phrase to resolve ambiguous technical terms`() =
+        runTest {
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "share sheet" to predictions("en", 0.91f),
+                        ),
+                )
+            val source =
+                "После создания открыть проект в Android Studio и проверить сборку и Share Sheet"
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            val englishRanges =
+                document.segments
+                    .filter { it.locale.value == "en-US" }
+                    .map { source.substring(it.range.start, it.range.end).trim() }
+            assertEquals(listOf("Android Studio", "Share Sheet"), englishRanges)
+            assertEquals(1, detector.calls.count { it.equals("Share Sheet", ignoreCase = true) })
+            assertEquals(source, document.originalText)
+            assertEquals(
+                source.length,
+                document.segments
+                    .last()
+                    .range.end,
+            )
+        }
+
+    @Test
     fun `caches repeated token inference`() =
         runTest {
             val detector = FakeLanguageDetector(mapOf("hello" to predictions("en", 0.9f)))

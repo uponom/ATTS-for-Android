@@ -39,9 +39,11 @@ Version 1.2 keeps these rules as the deterministic fallback and adds an
 asynchronous `LanguageAnalyzer`. `MlLanguageAnalyzer` sends individual lexical
 ranges to the replaceable `LanguageDetector`, accepts only `ru`/`uk` for
 Cyrillic and `en`/`de` for Latin, applies a 0.35 confidence threshold, caches
-repeated samples, and uses nearby same-script context only for unresolved short
-tokens. Strong Ukrainian, Russian, and German characters remain authoritative.
-Neutral ranges and merging still preserve complete UTF-16 source coverage.
+repeated samples, and uses nearby same-script context for any unresolved token.
+The phrase retry added in version 1.3 gives terms such as `Share Sheet` more
+evidence without submitting a mixed-script sentence. Strong Ukrainian,
+Russian, and German characters remain authoritative. Neutral ranges and
+merging still preserve complete UTF-16 source coverage.
 
 The production detector wraps [bundled ML Kit Language Identification 17.0.6](https://developers.google.com/ml-kit/language/identification/android).
 The bundled model avoids a first-use model download and works offline. ML Kit
@@ -66,10 +68,14 @@ provider-specific settings until a real provider requires them.
 ## Android TTS rendering and fallback
 
 The chunker uses the engine maximum and prefers paragraph, line, sentence, then
-whitespace boundaries. The provider speaks one chunk at a time. Each chunk is
-rendered as `SpannableString` with rebased `LocaleSpan` ranges. Required locales
-are checked before playback; engine calls are made on the main thread and
-tracked with unique utterance IDs.
+whitespace boundaries. Within each size-limited chunk, version 1.3 creates
+locale-homogeneous playback units at the existing `SpeechSegment` boundaries.
+Before each unit it calls `setLanguage()` explicitly, then renders the unit as
+a `SpannableString` with its exact rebased `LocaleSpan`. The next unit is sent
+only after `onDone`, preserving source order while no longer depending on an
+engine honoring spans inside a mixed-locale utterance. Required locales are
+checked before playback; engine calls are made on the main thread and tracked
+with unique utterance IDs.
 
 `SpeechRequest.speakEmoji` is provider-neutral and defaults to false. Before an
 Android chunk is submitted, `EmojiSpeechFilter` replaces emoji code units,
@@ -78,11 +84,12 @@ with spaces. The filtered string has the same UTF-16 length as the displayed
 source, so `LocaleSpan` and progress ranges stay valid. Whitespace-only chunks
 complete without a TTS call; the source `SpeechDocument` is never modified.
 
-If a spanned call is rejected synchronously, the provider retries that chunk
-once as plain text using its dominant locale and publishes a degraded warning.
-An engine that silently ignores spans cannot be detected reliably; users must
-install a different engine or language data. Initialization, locale, voice,
-submission, synthesis, and lifecycle failures remain distinct and sanitized.
+If a spanned call is rejected synchronously, the provider retries that playback
+unit once as plain text using its explicit locale and publishes a degraded
+warning. Initialization, locale, voice, submission, synthesis, and lifecycle
+failures remain distinct and sanitized. Sequential locale changes can produce
+a small engine-dependent pause, but avoid the more damaging wrong-language
+pronunciation caused by ignored `LocaleSpan` values.
 
 ## Playback position and continuation
 
@@ -100,10 +107,9 @@ provide timing information, so `onStart` records the current chunk boundary as
 a deterministic fallback.
 
 Language classification and pronunciation remain separate failure domains.
-ML can improve classification but cannot make a TTS engine honor a correctly
-rendered `LocaleSpan`. A future provider strategy can speak larger
-locale-homogeneous units with explicit language selection, or use a
-multilingual cloud voice, when span support is poor.
+The Android provider now explicitly selects every detected locale, while a
+future multilingual cloud voice may accept the complete document and preserve
+cross-language prosody without per-range playback boundaries.
 
 ## Lifecycle and state
 
@@ -158,3 +164,6 @@ or developer-owned API key.
 - ktlint is build-only formatting enforcement.
 - Robolectric is test-only and covers Android Intent/span behavior without a
   device; pure logic uses ordinary JVM tests.
+- AndroidX Test JUnit 1.3.0 and Runner 1.7.0 are test-only and run the
+  bundled-model regression on a real Android runtime; they add no production
+  code or permission.

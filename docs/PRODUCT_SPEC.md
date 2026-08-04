@@ -21,6 +21,9 @@ handle both a cold start and a new share delivered to the existing task.
 8. Emoji remain visible in the exact source text but are silent by default.
 9. Bundled on-device ML language identification refines lexical ranges; weak,
    unsupported, or failed inference uses deterministic fallback.
+10. Version 1.3 retries unresolved lexical samples with same-script phrase
+    context and explicitly changes the Android TTS locale at every detected
+    language boundary.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -73,6 +76,9 @@ defaults until settings are implemented.
 - Confirm the app appears for shared `text/plain` and not unrelated MIME types.
 - Share Russian, Ukrainian, English, and German samples separately.
 - Share Russian/Ukrainian and four-language mixed samples.
+- Share `После создания открыть проект в Android Studio и проверить
+  сборку и Share Sheet` and confirm both Latin phrases use English
+  pronunciation.
 - Put the device in light mode and confirm the app remains dark from launch.
 - Verify whitespace, paragraphs, quotes, punctuation, emoji, and word order.
 - Share smileys, flags, keycaps, skin tones, and family ZWJ sequences; confirm
@@ -87,4 +93,5 @@ defaults until settings are implemented.
 - Recreate the Activity through rotation or another configuration change.
 - Kill and restart the process, confirming no automatic stale replay.
 - Remove or disable a required language/voice and verify the error.
-- Try more than one installed TTS engine and record `LocaleSpan` behavior.
+- Try more than one installed TTS engine and record pronunciation and the pause
+  length at explicit language boundaries.

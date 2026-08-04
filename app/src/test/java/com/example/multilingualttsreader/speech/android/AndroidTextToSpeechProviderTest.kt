@@ -134,6 +134,36 @@ class AndroidTextToSpeechProviderTest {
         }
 
     @Test
+    fun `sets language explicitly for every mixed language range`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+            val source =
+                "После создания открыть проект в Android Studio и проверить сборку и Share Sheet"
+            val request = SpeechRequest(segmenter.segment(source), 1f)
+
+            val result = provider.start(request) as ProviderStartResult.Started
+            val collectedEvents = async { result.session.events.toList() }
+            request.document.segments.forEachIndexed { index, _ ->
+                assertEquals(index + 1, factory.engine.spokenItems.size)
+                factory.engine.emitStart()
+                factory.engine.emitDone()
+            }
+
+            assertEquals(
+                listOf("ru-RU", "en-US", "ru-RU", "en-US"),
+                factory.engine.spokenItems.map { it.language?.toLanguageTag() },
+            )
+            assertEquals(source, factory.engine.spokenItems.joinToString("") { it.text.toString() })
+            assertEquals(
+                listOf(SpeechEvent.Started) +
+                    request.document.segments.map { SpeechEvent.Progress(it.range) } +
+                    SpeechEvent.Completed,
+                collectedEvents.await(),
+            )
+        }
+
+    @Test
     fun `starts at requested source offset and maps engine progress to source`() =
         runTest {
             val factory = FakeAndroidTtsEngineFactory()

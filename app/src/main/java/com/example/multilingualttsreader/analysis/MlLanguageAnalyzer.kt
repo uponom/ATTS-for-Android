@@ -157,7 +157,6 @@ class MlLanguageAnalyzer(
         index: Int,
     ): String? {
         val current = tokens[index]
-        if (current.range.length >= MIN_CONTEXT_TOKEN_LENGTH) return null
         val context =
             (maxOf(0, index - CONTEXT_RADIUS)..minOf(tokens.lastIndex, index + CONTEXT_RADIUS))
                 .map { tokens[it] }
@@ -261,7 +260,6 @@ class MlLanguageAnalyzer(
         const val DEFAULT_MINIMUM_CONFIDENCE = 0.35f
         const val MEDIUM_CONFIDENCE = 0.5f
         const val HIGH_CONFIDENCE = 0.75f
-        const val MIN_CONTEXT_TOKEN_LENGTH = 4
         const val CONTEXT_RADIUS = 2
         val UKRAINIAN_UNIQUE_CHARACTERS = setOf('і', 'ї', 'є', 'ґ')
         val RUSSIAN_UNIQUE_CHARACTERS = setOf('ы', 'э', 'ё', 'ъ')

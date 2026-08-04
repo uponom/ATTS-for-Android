@@ -19,6 +19,12 @@ the deterministic analyzer as a fallback. The app defaults to a dark theme and
 suppresses emoji from speech without changing the displayed source text or its
 UTF-16 offsets.
 
+Version 1.3 improves unresolved-word inference with nearby same-script phrase
+context. Android TTS also sets the locale explicitly for each detected language
+range instead of relying only on `LocaleSpan`, which some engines accept but
+ignore. Mixed text such as `... проверить сборку и Share Sheet` therefore
+switches to `en-US` before the English phrase.
+
 ## Requirements
 
 - JDK 17
@@ -33,7 +39,8 @@ Do not commit `local.properties` or machine-specific SDK paths.
 The version 1.x build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
 Kotlin/Compose Compiler 2.3.21, Compose BOM 2026.06.00, compile/target SDK 36,
 minSdk 26, and bundled ML Kit Language Identification 17.0.6. Test-only tooling
-uses JUnit 4.13.2 and Robolectric 4.16.1 on SDK 35.
+uses JUnit 4.13.2, Robolectric 4.16.1 on SDK 35, AndroidX Test JUnit 1.3.0,
+and AndroidX Test Runner 1.7.0 for the real-model device regression.
 
 For a new command-line environment, install the required SDK components and
 point Gradle at the local JDK/SDK without adding a repository file:
@@ -52,6 +59,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 ./gradlew lintDebug
 ./gradlew assembleDebug
 ./gradlew check
+./gradlew connectedDebugAndroidTest # with an unlocked, authorized device
 ```
 
 The debug APK is generated under `app/build/outputs/apk/debug/`.
@@ -72,22 +80,21 @@ the required language data. Use Android's Share action from another app and
 select Multilingual TTS Reader. The complete manual checklist is in
 [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md#manual-device-checklist).
 
-Android TTS engines vary in their support for `LocaleSpan`. Automated tests
-verify ranges, orchestration, and error handling, but a physical-device check
-is required to assess pronunciation and actual audio playback.
+Android TTS engines vary in their support for `LocaleSpan`. Version 1.3 keeps
+the exact spans but also speaks locale-homogeneous ranges sequentially and calls
+`setLanguage()` before each range. Automated tests verify that switching and a
+device test exercises the real bundled ML model; listening is still required
+to assess pronunciation and actual audio playback.
 
 If a required voice is missing, install the corresponding offline language
-data for the selected TTS engine. If one engine ignores multilingual spans or
-the app reports degraded single-locale mode, try another installed engine;
-support is not uniform across Android TTS implementations.
+data for the selected TTS engine. Voice quality and the small pause introduced
+at a language boundary can still differ between engines.
 
-Language detection and engine pronunciation are separate. ML Kit improves
-classification but evaluates one lexical sample at a time and can still return
-low-confidence or ambiguous results; these use deterministic fallback. A TTS
-engine may also accept and silently ignore `LocaleSpan`, causing correctly
-detected English text to use the chunk's Russian baseline voice. That second
-problem requires explicit per-locale speech units, a more capable local engine,
-or a multilingual cloud voice.
+Language detection and engine pronunciation are separate. ML Kit first checks
+lexical samples; unresolved samples are retried with a nearby same-script
+phrase and then use deterministic fallback. Explicit per-locale speech units
+prevent an engine that ignores `LocaleSpan` from silently applying the Russian
+baseline voice to a detected English range.
 
 Verify that the screen is dark even when the device uses its light system
 theme. Share ordinary emoji, skin-tone modifiers, flags, keycaps, and family
@@ -96,7 +103,7 @@ share should complete silently.
 
 ## Privacy
 
-Version 1.2 has no Internet permission, accounts, app analytics, crash
+Version 1.3 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified

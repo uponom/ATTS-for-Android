@@ -204,14 +204,47 @@ check`, AAPT manifest inspection, APK size/hash comparison, dependency and
 security scans, device checklist update, local commit, and push to
 `origin/main`.
 
+## Milestone 9: reliable mixed-language playback — complete
+
+**Dependencies:** version 1.2 hybrid analysis, source-range speech segments,
+Android TTS callback sequencing, and AndroidX Test JUnit 1.3.0/Runner 1.7.0 as
+test-only device infrastructure.
+
+**Work:** retry unresolved lexical samples using a nearby same-script phrase;
+retain exact offsets and deterministic fallback; split size-limited Android TTS
+chunks at detected locale boundaries; call `setLanguage()` for each resulting
+playback unit while retaining `LocaleSpan`; add the reported Russian/English
+sentence as JVM and real bundled-model device regressions; bump to version 1.3.
+
+**Root cause:** the reported `Share Sheet` range already defaulted to `en-US`,
+but the connected phone used Google TTS with a `ru-RU` default and pronounced
+the whole accepted spanned request with that baseline voice. Android documents
+`setLanguage()` as the explicit next-utterance locale mechanism, while
+`LocaleSpan` behavior is engine-dependent.
+
+**Risks:** explicit language boundaries can add a short audible pause; ML Kit
+still assumes each sample has one language; frequent genuine language switches
+must remain ordered and must not break Stop/Continue progress offsets.
+
+**Acceptance:** the exact reported sentence produces alternating `ru-RU`,
+`en-US`, `ru-RU`, `en-US` playback units whose concatenation equals the source;
+the real bundled model identifies both `Android Studio` and `Share Sheet` as
+English on a connected device; all unit, format, lint, build, check, and device
+tests pass; the final APK retains the zero-network manifest.
+
+**Verification:** focused analyzer/provider tests, `./gradlew ktlintCheck
+testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`,
+`./gradlew connectedDebugAndroidTest`, AAPT/security scans, install/share smoke
+test on the connected phone, local commit, and push to `origin/main`.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility/background services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.2 has no settings screen or preference persistence: dark
+builders. Version 1.3 has no settings screen or preference persistence: dark
 theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
-is English. Rate is not persisted. Actual multilingual pronunciation and
-silent `LocaleSpan` support remain dependent on the installed Android TTS
-engine and require physical-device validation.
+is English. Rate is not persisted. Actual voice quality, boundary pauses, and
+audible emoji silence remain dependent on the installed Android TTS engine and
+require physical-device validation.

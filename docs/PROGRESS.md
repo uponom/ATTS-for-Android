@@ -2,8 +2,10 @@
 
 ## Current milestone
 
-Milestone 8 complete: version 1.2 dark defaults, silent emoji, and bundled local
-ML language identification. Physical-device validation remains manual.
+Milestone 9 complete: version 1.3 improves same-script phrase context and uses
+explicit locale-homogeneous Android TTS playback units. The reported real-model
+classification is verified on a connected Android 12 phone; audible quality
+still requires the listener's confirmation.
 
 ## Completed work
 
@@ -102,6 +104,26 @@ ML language identification. Physical-device validation remains manual.
   JVM/Robolectric tests now pass.
 - Bumped the debug application to version code 3 / version name 1.2 and
   completed milestone 8 acceptance criteria.
+- Reproduced the reported environment on a connected Xiaomi M2002J9G: Google
+  TTS was selected with `ru-RU` as its default locale.
+- Confirmed the failure-domain distinction: the reported Latin ranges resolve
+  to `en-US`, while the engine accepted but audibly ignored their `LocaleSpan`
+  inside a Russian-baseline utterance.
+- Retried unresolved lexical samples with nearby same-script phrase context so
+  terms such as `Share Sheet` receive more ML evidence without submitting a
+  mixed-script sentence.
+- Split Android size chunks at existing locale segment boundaries, explicitly
+  called `setLanguage()` for every playback unit, retained `LocaleSpan`, and
+  kept callback order, source reconstruction, Stop/Continue, and rate offsets.
+- Added the exact reported sentence to analyzer and fake-engine JVM regressions;
+  the playback test verifies `ru-RU`, `en-US`, `ru-RU`, `en-US` ordering and
+  byte-for-byte source reconstruction.
+- Added a real bundled-model instrumentation regression using AndroidX Test
+  JUnit 1.3.0 and Runner 1.7.0. It passed on the Android 12 phone and confirmed
+  both `Android Studio` and `Share Sheet` as English ranges.
+- Bumped the application to version code 4 / version name 1.3 and completed
+  milestone 9 acceptance criteria with 71 JVM/Robolectric tests and one device
+  test passing.
 
 ## Commands executed
 
@@ -153,6 +175,25 @@ ML language identification. Physical-device validation remains manual.
 - ML Kit/core import-boundary, logging, secret, credential, signing-file,
   generated-output, and machine-path scans — no prohibited matches.
 - Final version 1.2 `adb devices -l` — passed; no devices attached.
+- Focused ML analyzer and Android provider regressions — passed after first
+  confirming that each new test failed against the old behavior.
+- Replaced an initial unbounded provider-test wait that left one Gradle worker
+  busy with finite callback assertions, then stopped the affected build daemons;
+  no production process or source behavior was involved.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed (71 tests, zero
+  failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed; lint reports 0 errors and nine
+  informational dependency/toolchain warnings.
+- `./gradlew check assembleDebug` — passed after all version 1.3 changes.
+- Initial `connectedDebugAndroidTest` attempts exposed and resolved an MIUI
+  installation confirmation and the missing test-only runner dependency.
+- `./gradlew connectedDebugAndroidTest` — passed one real-model test on
+  M2002J9G / Android 12.
+- `./gradlew installDebug` — passed and installed version 1.3 on the phone.
+- A cold `ACTION_SEND` smoke test with the reported sentence — launched in
+  989 ms; app-scoped error logcat was empty.
+- `aapt2 dump badging`/`dump permissions` — confirmed version 1.3, minSdk 26,
+  target SDK 36, and no Internet/network-state/platform runtime permission.
 
 ## Current failures
 
@@ -189,44 +230,53 @@ deferred to a dedicated dependency-upgrade milestone.
   stated diagnostic/utilization metrics behavior.
 - Keep emoji filtering out of `SpeechDocument`; replace only rendered speech
   code units with spaces so UI text and all progress offsets remain exact.
+- Treat ML classification and TTS voice selection as separate boundaries:
+  retain spans, but explicitly select each detected locale because accepting a
+  `LocaleSpan` does not prove that an installed engine honors it.
+- Prefer locale-homogeneous sequential playback over whole-sentence prosody for
+  Android TTS reliability; accept a possible short boundary pause.
+- Keep AndroidX Test JUnit/Runner test-only and use the bundled model itself for
+  the reported phrase regression on a physical Android runtime.
 
 ## Remaining work
 
-- Install version 1.2 and run the updated manual checklist on a physical
-  Android device, especially mixed-language pronunciation and emoji silence.
+- Listen to the installed version 1.3 reading the reported sentence and confirm
+  actual English pronunciation and acceptable pauses at both language changes.
+- Continue the broader manual checklist for missing voices, other engines, and
+  very long live playback where useful.
 - Consider a separate, compatibility-reviewed dependency/toolchain upgrade
   before starting the next product release.
 
 ## Blockers
 
-No implementation blocker. No device is attached to the build host, so the
-dark launch appearance, real bundled-model classifications, emoji silence,
-actual audio, and engine-specific `LocaleSpan` quality were not verified end
-to end by Codex.
+No implementation blocker. A device is attached and real bundled-model
+classification passed. ADB cannot judge actual pronunciation, transition
+prosody, or audible emoji silence; those remain human listening checks.
 
 ## Next action
 
-Install version 1.2 on the user's Android device and execute the updated manual
-checklist in `docs/PRODUCT_SPEC.md`.
+Have the user confirm the two English phrases in the already installed version
+1.3, then collect any remaining difficult mixed-language samples as focused
+regressions rather than broadening the supported locale set prematurely.
 
 ## Final verification record
 
 - Date: 2026-08-04 (Europe/Berlin).
-- Automated tests: 69 passed; 0 failed; 0 errors.
-- APK: `app/build/outputs/apk/debug/app-debug.apk`, approximately 18 MB.
+- Automated JVM/Robolectric tests: 71 passed; 0 failed; 0 errors.
+- Connected device tests: 1 passed; 0 failed; 0 errors on M2002J9G / Android 12.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, 18,065,230 bytes.
 - APK SHA-256:
-  `14fff34862dbc8242b2fc64b7f2695d79a496f82381e0f7490fa9902a4ce8695`.
+  `1662f0ee711e1fb089520700bd6f917269265eec012df92eca00f70ddfe6c0f0`.
 - Automatically verified: extraction, four-language segmentation, exact UTF-16
-  ranges and reconstruction, bundled-ML decision/fallback behavior, stale
-  analysis suppression, emoji filtering/silent completion, chunking,
-  provider/coordinator transitions, continuation offsets, progress mapping,
-  Stop/Continue, rate continuation, Replay reset, `LocaleSpan` rendering,
-  Android TTS adapter behavior, cold/repeated intents, lifecycle retention,
-  process restoration, controls, formatting, lint, compilation, manifest
-  configuration, network-permission removal, backup exclusions, and repository
-  hygiene.
-- Device-only verification still required: system Share Sheet discovery,
-  dark appearance, real ML classification quality, audible emoji silence,
-  pronunciation, continuation/rate accuracy with a real engine, missing
-  installed language data, long live playback, and comparison of multiple TTS
-  engines.
+  ranges and reconstruction, bundled-ML decision/fallback/phrase-context
+  behavior, real-model English ranges for the reported sentence, stale analysis
+  suppression, emoji filtering/silent completion, chunking, explicit per-range
+  locale selection, provider/coordinator transitions, continuation offsets,
+  progress mapping, Stop/Continue, rate continuation, Replay reset,
+  `LocaleSpan` rendering, Android TTS adapter behavior, cold/repeated intents,
+  lifecycle retention, process restoration, controls, formatting, lint,
+  compilation, manifest configuration, network-permission removal, backup
+  exclusions, and repository hygiene.
+- Human listening still required: actual pronunciation of the two English
+  phrases, transition pause quality, audible emoji silence, missing voice data,
+  very long playback, and comparison of multiple TTS engines.

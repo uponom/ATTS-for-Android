@@ -95,10 +95,12 @@ class AndroidTextToSpeechProvider(
             return ProviderStartResult.Failed(ProviderError(ProviderErrorCode.REQUEST_REJECTED))
         }
         val chunks =
-            chunker.chunk(
-                document = request.document,
-                maxLength = initializedEngine.maxSpeechInputLength,
-                startOffset = request.startOffset,
+            splitAtLocaleBoundaries(
+                chunker.chunk(
+                    document = request.document,
+                    maxLength = initializedEngine.maxSpeechInputLength,
+                    startOffset = request.startOffset,
+                ),
             )
         val session =
             AndroidTtsSession(
@@ -183,6 +185,17 @@ class AndroidTextToSpeechProvider(
                 locale = LocaleTag(locale.toLanguageTag()),
             )
         }.getOrNull()
+
+    private fun splitAtLocaleBoundaries(chunks: List<SpeechChunk>): List<SpeechChunk> =
+        chunks.flatMap { chunk ->
+            // Engines vary in LocaleSpan support, so every detected switch also changes setLanguage explicitly.
+            chunk.segments.map { segment ->
+                SpeechChunk(
+                    sourceRange = segment.range,
+                    segments = listOf(segment),
+                )
+            }
+        }
 }
 
 private class AndroidTtsSession(
