@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 1 — Android/Compose scaffold (next).
+Milestone 2 — share intake, domain model, language analysis, and chunking (next).
 
 ## Completed work
 
@@ -16,6 +16,10 @@ Milestone 1 — Android/Compose scaffold (next).
 - Generated and verified the Gradle 9.5.0 wrapper with a pinned distribution
   SHA-256 checksum.
 - Completed milestone 0 acceptance criteria.
+- Added the single-module Kotlin/Compose Android project, version catalog,
+  Material 3 empty-state screen, share-target manifest, and zero-permission
+  application configuration.
+- Completed milestone 1 acceptance criteria and produced a debug APK.
 
 ## Commands executed
 
@@ -25,12 +29,14 @@ Milestone 1 — Android/Compose scaffold (next).
 - Android command-line ZIP SHA-1 — matched the official package index.
 - Gradle 9.5.0 distribution SHA-256 — matched the official checksum.
 - `./gradlew --version` — passed (Gradle 9.5.0 on Temurin 17.0.20).
+- `./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug` — passed.
 
 ## Current failures
 
-None. An initial request for nonexistent `gradle-9.5-bin.zip` returned HTTP 404;
-the documented version is `9.5.0`, whose archive and checksum were then
-verified.
+None. The first ktlint run rejected conventional uppercase Compose function
+names; targeted `@Suppress("FunctionName")` annotations resolved the rule
+without disabling it. An earlier nonexistent `gradle-9.5-bin.zip` URL was also
+corrected to the verified `9.5.0` distribution.
 
 ## Decisions made
 
@@ -52,5 +58,5 @@ environment inspection; this will be rechecked during final validation.
 
 ## Next action
 
-Create the Kotlin/Compose Android scaffold and run its first complete build
-checks.
+Implement exact share extraction, the provider-neutral document model,
+four-language segmentation, range-preserving merging, and long-text chunking.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Multilingual TTS Reader</string>
+    <string name="share_explanation">Share text from another app to hear it read aloud.</string>
+</resources>
