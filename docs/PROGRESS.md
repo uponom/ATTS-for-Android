@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 2 — share intake, domain model, language analysis, and chunking (next).
+Milestone 3 — provider boundary and speech coordination (next).
 
 ## Completed work
 
@@ -20,6 +20,13 @@ Milestone 2 — share intake, domain model, language analysis, and chunking (nex
   Material 3 empty-state screen, share-target manifest, and zero-permission
   application configuration.
 - Completed milestone 1 acceptance criteria and produced a debug APK.
+- Added exact shared-text extraction with a thin Android Intent adapter.
+- Added immutable provider-neutral locale, range, segment, and document models.
+- Added deterministic Russian/Ukrainian and English/German segmentation with
+  context inheritance and exact punctuation/whitespace preservation.
+- Added range-preserving long-text chunking with Unicode-safe hard boundaries.
+- Completed milestone 2 acceptance criteria with 19 passing JVM/Robolectric
+  tests.
 
 ## Commands executed
 
@@ -30,6 +37,8 @@ Milestone 2 — share intake, domain model, language analysis, and chunking (nex
 - Gradle 9.5.0 distribution SHA-256 — matched the official checksum.
 - `./gradlew --version` — passed (Gradle 9.5.0 on Temurin 17.0.20).
 - `./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug` — passed.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed (19 tests).
+- `./gradlew lintDebug assembleDebug` — passed after milestone 2 changes.
 
 ## Current failures
 
@@ -58,5 +67,5 @@ environment inspection; this will be rechecked during final validation.
 
 ## Next action
 
-Implement exact share extraction, the provider-neutral document model,
-four-language segmentation, range-preserving merging, and long-text chunking.
+Implement the provider/session boundary, fake provider, coordinator state
+machine, and stop/replay/rate/replacement behavior.
