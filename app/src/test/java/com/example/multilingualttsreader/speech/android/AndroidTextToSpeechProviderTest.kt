@@ -106,15 +106,16 @@ class AndroidTextToSpeechProviderTest {
 
             val result = provider.start(request) as ProviderStartResult.Started
             val collectedEvents = async { result.session.events.toList() }
-            val first = factory.engine.spokenItems.single()
+            assertEquals(2, factory.engine.spokenItems.size)
+            val first = factory.engine.spokenItems.first()
+            val second = factory.engine.spokenItems.last()
             assertTrue(first.text is SpannableString)
             assertEquals(TextToSpeech.QUEUE_FLUSH, first.queueMode)
+            assertEquals(TextToSpeech.QUEUE_ADD, second.queueMode)
             assertEquals(1.2f, factory.engine.speechRate)
 
             factory.engine.emitStart(first.utteranceId)
             factory.engine.emitDone(first.utteranceId)
-            assertEquals(2, factory.engine.spokenItems.size)
-            val second = factory.engine.spokenItems.last()
             factory.engine.emitStart(second.utteranceId)
             factory.engine.emitDone(second.utteranceId)
 
@@ -144,10 +145,10 @@ class AndroidTextToSpeechProviderTest {
 
             val result = provider.start(request) as ProviderStartResult.Started
             val collectedEvents = async { result.session.events.toList() }
-            request.document.segments.forEachIndexed { index, _ ->
-                assertEquals(index + 1, factory.engine.spokenItems.size)
-                factory.engine.emitStart()
-                factory.engine.emitDone()
+            assertEquals(request.document.segments.size, factory.engine.spokenItems.size)
+            factory.engine.spokenItems.forEach { item ->
+                factory.engine.emitStart(item.utteranceId)
+                factory.engine.emitDone(item.utteranceId)
             }
 
             assertEquals(
@@ -161,6 +162,28 @@ class AndroidTextToSpeechProviderTest {
                     SpeechEvent.Completed,
                 collectedEvents.await(),
             )
+        }
+
+    @Test
+    fun `prequeues mixed language ranges before the first callback`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+            val source = "Русский English снова Deutsch"
+
+            provider.start(SpeechRequest(segmenter.segment(source), 1f))
+
+            assertEquals(4, factory.engine.spokenItems.size)
+            assertEquals(
+                listOf(
+                    TextToSpeech.QUEUE_FLUSH,
+                    TextToSpeech.QUEUE_ADD,
+                    TextToSpeech.QUEUE_ADD,
+                    TextToSpeech.QUEUE_ADD,
+                ),
+                factory.engine.spokenItems.map { it.queueMode },
+            )
+            assertEquals(source, factory.engine.spokenItems.joinToString("") { it.text.toString() })
         }
 
     @Test

@@ -237,14 +237,52 @@ testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`,
 `./gradlew connectedDebugAndroidTest`, AAPT/security scans, install/share smoke
 test on the connected phone, local commit, and push to `origin/main`.
 
+## Milestone 10: contextual switch smoothing and queued transitions — complete
+
+**Dependencies:** version 1.3 hybrid analyzer, locale-homogeneous Android TTS
+units, and the connected real-model device regression.
+
+**Work:** reproduce the reported false Ukrainian `просили` range; add a
+sequence-level correction for an isolated ML-only language switch surrounded
+by the same locale; preserve strong deterministic evidence and multiword
+language islands; submit all locale units to Android TTS up front using
+`QUEUE_FLUSH` followed by `QUEUE_ADD`; document the remaining platform limits
+around utterance-boundary silence and per-locale voice identity; bump to 1.4.
+
+**Root causes:** ML Kit evaluates short lexical samples independently and can
+assign a high-confidence Ukrainian result to an ambiguous Russian word. The
+previous provider also waited for `onDone` before submitting the next locale,
+adding an avoidable callback/scheduling gap. Different timbres are not a
+classification bug: Android `setLanguage()` selects the installed engine's
+default voice for each locale.
+
+**Risks:** over-smoothing could erase a real one-word language switch;
+prequeued callback handling must remain ordered and stoppable; an engine may
+still insert silence or select unrelated voice families at locale changes.
+
+**Acceptance:** the exact reported tail remains entirely `ru-RU` with the real
+bundled model; strong single-word evidence and multiword language islands are
+retained; all locale units exist in the engine queue before the first callback
+with one flush followed by additions; source reconstruction, progress, Stop,
+Continue, Replay, and rate behavior remain covered; format, unit, lint, build,
+check, and two connected device tests pass.
+
+**Verification:** focused analyzer/provider regressions, `./gradlew ktlintCheck
+testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check
+assembleDebug`, `./gradlew connectedDebugAndroidTest`, AAPT/security scans,
+install/share smoke test, listening checklist, local commit, and push to
+`origin/main`.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility/background services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.3 has no settings screen or preference persistence: dark
+builders. Version 1.4 has no settings screen or preference persistence: dark
 theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
-is English. Rate is not persisted. Actual voice quality, boundary pauses, and
-audible emoji silence remain dependent on the installed Android TTS engine and
-require physical-device validation.
+is English. Rate is not persisted. Actual voice quality, residual boundary
+pauses, cross-locale timbre consistency, and audible emoji silence remain
+dependent on the installed Android TTS engine and require physical-device
+validation. A consistent multilingual persona is deferred to a provider that
+exposes that capability explicitly.

@@ -25,6 +25,12 @@ range instead of relying only on `LocaleSpan`, which some engines accept but
 ignore. Mixed text such as `... проверить сборку и Share Sheet` therefore
 switches to `en-US` before the English phrase.
 
+Version 1.4 suppresses an isolated weak ML language switch when the ranges on
+both sides agree, while preserving strong deterministic evidence and genuine
+multiword language islands. Locale-homogeneous Android TTS units are queued up
+front (`QUEUE_FLUSH`, then `QUEUE_ADD`) to remove the app-side wait between
+utterances. The engine can still introduce its own boundary pause.
+
 ## Requirements
 
 - JDK 17
@@ -80,15 +86,20 @@ the required language data. Use Android's Share action from another app and
 select Multilingual TTS Reader. The complete manual checklist is in
 [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md#manual-device-checklist).
 
-Android TTS engines vary in their support for `LocaleSpan`. Version 1.3 keeps
+Android TTS engines vary in their support for `LocaleSpan`. Version 1.4 keeps
 the exact spans but also speaks locale-homogeneous ranges sequentially and calls
 `setLanguage()` before each range. Automated tests verify that switching and a
-device test exercises the real bundled ML model; listening is still required
+device test exercises the real bundled ML model, including the reported
+`... о которой просили многие игроки` case. Listening is still required
 to assess pronunciation and actual audio playback.
 
 If a required voice is missing, install the corresponding offline language
-data for the selected TTS engine. Voice quality and the small pause introduced
-at a language boundary can still differ between engines.
+data for the selected TTS engine. Voice quality and any residual pause at a
+language boundary can still differ between engines. Android `setLanguage()`
+selects the engine's default voice for that locale, so a single consistent
+timbre across Russian, Ukrainian, English, and German cannot be guaranteed by
+the platform provider. That requires a future provider exposing one true
+multilingual voice, such as an eligible BYOK cloud voice.
 
 Language detection and engine pronunciation are separate. ML Kit first checks
 lexical samples; unresolved samples are retried with a nearby same-script
@@ -103,7 +114,7 @@ share should complete silently.
 
 ## Privacy
 
-Version 1.3 has no Internet permission, accounts, app analytics, crash
+Version 1.4 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified

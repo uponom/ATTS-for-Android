@@ -36,4 +36,29 @@ class MlKitLanguageAnalyzerDeviceTest {
                 analyzer.close()
             }
         }
+
+    @Test
+    fun keepsAmbiguousRussianWordsInTheirRussianContext() =
+        runBlocking {
+            val source =
+                "Assassin's Creed IV Black Flag Resynced получила крупный патч: " +
+                    "Ubisoft добавила функцию, о которой просили многие игроки"
+            val russianTailStart = source.indexOf("добавила")
+            val analyzer = MlLanguageAnalyzer(MlKitLanguageDetector())
+
+            try {
+                val document = analyzer.analyze(source)
+
+                assertEquals(
+                    listOf("ru-RU"),
+                    document.segments
+                        .filter { it.range.end > russianTailStart }
+                        .map { it.locale.value }
+                        .distinct(),
+                )
+                assertEquals(source, document.originalText)
+            } finally {
+                analyzer.close()
+            }
+        }
 }

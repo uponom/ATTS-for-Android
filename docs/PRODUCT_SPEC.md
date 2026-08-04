@@ -24,6 +24,8 @@ handle both a cold start and a new share delivered to the existing task.
 10. Version 1.3 retries unresolved lexical samples with same-script phrase
     context and explicitly changes the Android TTS locale at every detected
     language boundary.
+11. Version 1.4 smooths isolated weak ML switches inside stable same-script
+    context and prequeues locale units to reduce app-introduced boundary delay.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -79,6 +81,9 @@ defaults until settings are implemented.
 - Share `После создания открыть проект в Android Studio и проверить
   сборку и Share Sheet` and confirm both Latin phrases use English
   pronunciation.
+- Share `Assassin's Creed IV Black Flag Resynced получила крупный
+  патч: Ubisoft добавила функцию, о которой просили многие игроки`
+  and confirm `просили` remains Russian.
 - Put the device in light mode and confirm the app remains dark from launch.
 - Verify whitespace, paragraphs, quotes, punctuation, emoji, and word order.
 - Share smileys, flags, keycaps, skin tones, and family ZWJ sequences; confirm
@@ -94,4 +99,6 @@ defaults until settings are implemented.
 - Kill and restart the process, confirming no automatic stale replay.
 - Remove or disable a required language/voice and verify the error.
 - Try more than one installed TTS engine and record pronunciation and the pause
-  length at explicit language boundaries.
+  length at explicit language boundaries. Expect locale voices to have
+  potentially different timbres; the Android provider cannot promise one voice
+  identity across all four locales.

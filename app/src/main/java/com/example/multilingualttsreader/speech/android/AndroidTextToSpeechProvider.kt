@@ -200,13 +200,23 @@ class AndroidTextToSpeechProvider(
 
 private class AndroidTtsSession(
     override val id: String,
-    private val request: SpeechRequest,
-    private val chunks: List<SpeechChunk>,
+    request: SpeechRequest,
+    chunks: List<SpeechChunk>,
     private val engine: AndroidTtsEngine,
-    private val renderer: AndroidTtsRenderer,
+    renderer: AndroidTtsRenderer,
     private val onTerminal: (AndroidTtsSession) -> Unit,
 ) : SpeechSession,
     AndroidTtsProgressListener {
+    private val units =
+        chunks.mapNotNull { chunk ->
+            val rendered =
+                renderer.render(
+                    document = request.document,
+                    chunk = chunk,
+                    speakEmoji = request.speakEmoji,
+                )
+            AndroidTtsUnit(chunk, rendered).takeUnless { rendered.plainText.isBlank() }
+        }
     private val eventChannel = Channel<SpeechEvent>(Channel.UNLIMITED)
     override val events: Flow<SpeechEvent> = eventChannel.receiveAsFlow()
     private var chunkIndex = 0
@@ -214,7 +224,16 @@ private class AndroidTtsSession(
     private var terminal = false
     private var degradedWarningSent = false
 
-    fun start(): ProviderError? = submitNextAudibleChunk()
+    fun start(): ProviderError? {
+        if (units.isEmpty()) {
+            complete()
+            return null
+        }
+        units.forEachIndexed { index, unit ->
+            submit(unit, index)?.let { return it }
+        }
+        return null
+    }
 
     override fun stop() {
         if (terminal) return
@@ -231,7 +250,7 @@ private class AndroidTtsSession(
             started = true
             eventChannel.trySend(SpeechEvent.Started)
         }
-        eventChannel.trySend(SpeechEvent.Progress(chunks[chunkIndex].sourceRange))
+        eventChannel.trySend(SpeechEvent.Progress(units[chunkIndex].chunk.sourceRange))
     }
 
     override fun onRangeStart(
@@ -240,7 +259,7 @@ private class AndroidTtsSession(
         end: Int,
     ) {
         if (!isExpected(utteranceId) || terminal) return
-        val chunkRange = chunks[chunkIndex].sourceRange
+        val chunkRange = units[chunkIndex].chunk.sourceRange
         if (start < 0 || end <= start || end > chunkRange.length) return
         eventChannel.trySend(
             SpeechEvent.Progress(
@@ -254,14 +273,13 @@ private class AndroidTtsSession(
 
     override fun onDone(utteranceId: String) {
         if (!isExpected(utteranceId) || terminal) return
-        if (chunkIndex == chunks.lastIndex) {
+        if (chunkIndex == units.lastIndex) {
             terminal = true
             eventChannel.trySend(SpeechEvent.Completed)
             eventChannel.close()
             onTerminal(this)
         } else {
             chunkIndex++
-            submitNextAudibleChunk()?.let(::fail)
         }
     }
 
@@ -278,43 +296,32 @@ private class AndroidTtsSession(
         onTerminal(this)
     }
 
-    private fun submitNextAudibleChunk(): ProviderError? {
-        var rendered = renderCurrentChunk()
-        while (rendered.plainText.isBlank()) {
-            if (chunkIndex == chunks.lastIndex) {
-                complete()
-                return null
-            }
-            chunkIndex++
-            rendered = renderCurrentChunk()
-        }
+    private fun submit(
+        unit: AndroidTtsUnit,
+        index: Int,
+    ): ProviderError? {
+        val rendered = unit.rendered
         if (engine.setLanguage(Locale.forLanguageTag(rendered.dominantLocale.value)) < TextToSpeech.LANG_AVAILABLE) {
             return ProviderError(
                 ProviderErrorCode.LOCALE_UNAVAILABLE,
                 setOf(rendered.dominantLocale),
             )
         }
-        val utteranceId = expectedUtteranceId()
-        if (engine.speak(rendered.spannedText, TextToSpeech.QUEUE_FLUSH, utteranceId) == TextToSpeech.SUCCESS) {
+        val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        val utteranceId = "$id:$index"
+        if (engine.speak(rendered.spannedText, queueMode, utteranceId) == TextToSpeech.SUCCESS) {
             return null
         }
         if (!degradedWarningSent) {
             degradedWarningSent = true
             eventChannel.trySend(SpeechEvent.Warning(ProviderWarning.DEGRADED_TO_SINGLE_LOCALE))
         }
-        return if (engine.speak(rendered.plainText, TextToSpeech.QUEUE_FLUSH, utteranceId) == TextToSpeech.SUCCESS) {
+        return if (engine.speak(rendered.plainText, queueMode, utteranceId) == TextToSpeech.SUCCESS) {
             null
         } else {
             ProviderError(ProviderErrorCode.REQUEST_REJECTED)
         }
     }
-
-    private fun renderCurrentChunk(): RenderedSpeechChunk =
-        renderer.render(
-            document = request.document,
-            chunk = chunks[chunkIndex],
-            speakEmoji = request.speakEmoji,
-        )
 
     private fun complete() {
         terminal = true
@@ -336,3 +343,8 @@ private class AndroidTtsSession(
 
     private fun expectedUtteranceId(): String = "$id:$chunkIndex"
 }
+
+private data class AndroidTtsUnit(
+    val chunk: SpeechChunk,
+    val rendered: RenderedSpeechChunk,
+)

@@ -2,10 +2,11 @@
 
 ## Current milestone
 
-Milestone 9 complete: version 1.3 improves same-script phrase context and uses
-explicit locale-homogeneous Android TTS playback units. The reported real-model
-classification is verified on a connected Android 12 phone; audible quality
-still requires the listener's confirmation.
+Milestone 10 complete: version 1.4 smooths isolated weak ML language switches
+inside stable context and prequeues locale-homogeneous Android TTS units. The
+reported `просили` regression is verified with the real bundled model on a
+connected Android 12 phone; residual pause and voice timbre remain listening
+checks and engine/provider limitations.
 
 ## Completed work
 
@@ -124,6 +125,21 @@ still requires the listener's confirmation.
 - Bumped the application to version code 4 / version name 1.3 and completed
   milestone 9 acceptance criteria with 71 JVM/Robolectric tests and one device
   test passing.
+- Reproduced the new report with the real bundled ML Kit model: the Russian
+  tail after `добавила` contained an isolated `uk-UA` segment before the fix.
+- Added a sequence-level analyzer correction that smooths only an isolated
+  ML-only switch between agreeing same-script neighbors without crossing a
+  sentence boundary.
+- Preserved explicit deterministic evidence and multiword language islands;
+  replacements are calculated before mutation to prevent cascading changes.
+- Changed Android playback submission from callback-driven next-unit calls to
+  an upfront ordered queue: one `QUEUE_FLUSH`, followed by `QUEUE_ADD` units.
+- Documented that prequeuing removes the app-side callback gap but cannot
+  remove engine-added utterance silence, and that Android's per-locale default
+  voices cannot guarantee one cross-language timbre.
+- Bumped the application to version code 5 / version name 1.4 and completed
+  milestone 10 acceptance criteria with 75 JVM/Robolectric tests and two device
+  tests passing.
 
 ## Commands executed
 
@@ -194,6 +210,19 @@ still requires the listener's confirmation.
   989 ms; app-scoped error logcat was empty.
 - `aapt2 dump badging`/`dump permissions` — confirmed version 1.3, minSdk 26,
   target SDK 36, and no Internet/network-state/platform runtime permission.
+- New analyzer/provider regressions first failed against the old behavior, then
+  passed after contextual smoothing and upfront TTS queuing were implemented.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.4 (75 tests,
+  zero failures/errors).
+- `./gradlew connectedDebugAndroidTest` — passed two real-model tests on
+  M2002J9G / Android 12, including the exact `просили` report.
+- `./gradlew lintDebug assembleDebug` — passed; version 1.4 APK created, with
+  zero lint errors and the same nine informational version warnings.
+- `./gradlew check assembleDebug` — passed after all milestone 10 changes.
+- AAPT inspection confirmed version code 5 / name 1.4, minSdk 26, target SDK
+  36, and no Internet/network-state/platform runtime permission.
+- `adb install -r` installed version 1.4; the exact reported `ACTION_SEND`
+  cold-start launched in 1,005 ms and app-scoped error logcat was empty.
 
 ## Current failures
 
@@ -237,13 +266,26 @@ deferred to a dedicated dependency-upgrade milestone.
   Android TTS reliability; accept a possible short boundary pause.
 - Keep AndroidX Test JUnit/Runner test-only and use the bundled model itself for
   the reported phrase regression on a physical Android runtime.
+- Treat an isolated ML-only switch between agreeing neighbors as weak sequence
+  evidence, while retaining explicit deterministic markers and multiword
+  switches. This targets short-token ML ambiguity without a word-specific fix.
+- Prequeue locale units with Android `QUEUE_ADD` to remove application callback
+  latency; keep separate utterances because the installed engine ignored
+  mixed-language `LocaleSpan` input.
+- Do not claim a uniform Android TTS voice across locales: `setLanguage()`
+  selects an engine default voice per locale. A consistent persona belongs to
+  a future provider with an explicit multilingual-voice capability.
 
 ## Remaining work
 
-- Listen to the installed version 1.3 reading the reported sentence and confirm
-  actual English pronunciation and acceptable pauses at both language changes.
+- Listen to the installed version 1.4 reading the exact reported sentence and
+  confirm that `просили` sounds Russian and whether the reduced transition
+  gaps are acceptable.
 - Continue the broader manual checklist for missing voices, other engines, and
   very long live playback where useful.
+- For a genuinely consistent timbre across all languages, implement the first
+  BYOK cloud provider using one multilingual voice rather than heuristically
+  matching unrelated Android locale voices.
 - Consider a separate, compatibility-reviewed dependency/toolchain upgrade
   before starting the next product release.
 
@@ -255,28 +297,30 @@ prosody, or audible emoji silence; those remain human listening checks.
 
 ## Next action
 
-Have the user confirm the two English phrases in the already installed version
-1.3, then collect any remaining difficult mixed-language samples as focused
-regressions rather than broadening the supported locale set prematurely.
+Have the user listen to the already installed version 1.4 and confirm the
+Russian classification and transition pause. Treat a single cross-language
+timbre as the main acceptance criterion for the first BYOK multilingual cloud
+provider.
 
 ## Final verification record
 
 - Date: 2026-08-04 (Europe/Berlin).
-- Automated JVM/Robolectric tests: 71 passed; 0 failed; 0 errors.
-- Connected device tests: 1 passed; 0 failed; 0 errors on M2002J9G / Android 12.
-- APK: `app/build/outputs/apk/debug/app-debug.apk`, 18,065,230 bytes.
+- Automated JVM/Robolectric tests: 75 passed; 0 failed; 0 errors.
+- Connected device tests: 2 passed; 0 failed; 0 errors on M2002J9G / Android 12.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, 18,081,614 bytes.
 - APK SHA-256:
-  `1662f0ee711e1fb089520700bd6f917269265eec012df92eca00f70ddfe6c0f0`.
+  `4aacb2a6de22971dcd1443f7ab77bec7ccab050c4bf6f16d9f92704219631591`.
 - Automatically verified: extraction, four-language segmentation, exact UTF-16
   ranges and reconstruction, bundled-ML decision/fallback/phrase-context
-  behavior, real-model English ranges for the reported sentence, stale analysis
-  suppression, emoji filtering/silent completion, chunking, explicit per-range
-  locale selection, provider/coordinator transitions, continuation offsets,
+  behavior, isolated-switch smoothing and safeguards, real-model English ranges
+  and Russian `просили` context, stale analysis suppression, emoji
+  filtering/silent completion, chunking, upfront per-range locale queueing,
+  provider/coordinator transitions, continuation offsets,
   progress mapping, Stop/Continue, rate continuation, Replay reset,
   `LocaleSpan` rendering, Android TTS adapter behavior, cold/repeated intents,
   lifecycle retention, process restoration, controls, formatting, lint,
   compilation, manifest configuration, network-permission removal, backup
   exclusions, and repository hygiene.
-- Human listening still required: actual pronunciation of the two English
-  phrases, transition pause quality, audible emoji silence, missing voice data,
+- Human listening still required: actual pronunciation, residual transition
+  pause quality, cross-locale timbre, audible emoji silence, missing voice data,
   very long playback, and comparison of multiple TTS engines.

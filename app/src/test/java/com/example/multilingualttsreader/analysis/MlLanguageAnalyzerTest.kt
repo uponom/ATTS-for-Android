@@ -107,6 +107,70 @@ class MlLanguageAnalyzerTest {
         }
 
     @Test
+    fun `smooths an isolated ambiguous Ukrainian prediction inside Russian context`() =
+        runTest {
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "добавила" to predictions("ru", 0.91f),
+                            "функцию" to predictions("ru", 0.93f),
+                            "о" to predictions("ru", 0.72f),
+                            "которой" to predictions("ru", 0.9f),
+                            "просили" to predictions("uk", 0.88f),
+                            "многие" to predictions("ru", 0.94f),
+                            "игроки" to predictions("ru", 0.9f),
+                        ),
+                )
+            val source = "добавила функцию, о которой просили многие игроки"
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.ISOLATED_SWITCH_SMOOTHED in document.segments.single().reasons)
+            assertEquals(source, document.originalText)
+        }
+
+    @Test
+    fun `preserves isolated language switch backed by deterministic evidence`() =
+        runTest {
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "это" to predictions("ru", 0.95f),
+                            "але" to predictions("uk", 0.91f),
+                            "потом" to predictions("ru", 0.92f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze("это але потом")
+
+            assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.ML_LANGUAGE_ID in document.segments[1].reasons)
+            assertTrue(DetectionReason.ISOLATED_SWITCH_SMOOTHED !in document.segments[1].reasons)
+        }
+
+    @Test
+    fun `preserves a multiword ML language island`() =
+        runTest {
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "перша" to predictions("uk", 0.87f),
+                            "мова" to predictions("uk", 0.89f),
+                            "потом" to predictions("ru", 0.92f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze("это перша мова потом")
+
+            assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.ML_LANGUAGE_ID in document.segments[1].reasons)
+        }
+
+    @Test
     fun `caches repeated token inference`() =
         runTest {
             val detector = FakeLanguageDetector(mapOf("hello" to predictions("en", 0.9f)))

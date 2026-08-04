@@ -20,6 +20,7 @@ enum class DetectionReason {
     DEFAULT_ENGLISH,
     ML_LANGUAGE_ID,
     ML_FALLBACK,
+    ISOLATED_SWITCH_SMOOTHED,
 }
 
 data class SpeechSegment(

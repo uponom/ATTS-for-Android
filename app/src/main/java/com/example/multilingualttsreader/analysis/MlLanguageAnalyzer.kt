@@ -53,6 +53,7 @@ class MlLanguageAnalyzer(
             token.decision = mlDecision ?: fallbackDecision(fallbackDocument, token.range.start)
         }
 
+        resolveIsolatedMlSwitches(text, tokens, fallbackDocument)
         resolveNeutralTokens(tokens)
         return SpeechDocument(text, merge(tokens))
     }
@@ -212,6 +213,62 @@ class MlLanguageAnalyzer(
         }
     }
 
+    private fun resolveIsolatedMlSwitches(
+        text: String,
+        tokens: List<Token>,
+        fallbackDocument: SpeechDocument,
+    ) {
+        val replacements =
+            tokens.mapIndexedNotNull { index, token ->
+                val current = token.decision ?: return@mapIndexedNotNull null
+                if (DetectionReason.ML_LANGUAGE_ID !in current.reasons) return@mapIndexedNotNull null
+
+                val deterministic = fallbackDecision(fallbackDocument, token.range.start)
+                if (
+                    deterministic.locale == current.locale &&
+                    deterministic.reasons.any { it in DETERMINISTIC_LANGUAGE_EVIDENCE }
+                ) {
+                    return@mapIndexedNotNull null
+                }
+
+                val previous = adjacentDecision(text, tokens, index, step = -1)
+                val next = adjacentDecision(text, tokens, index, step = 1)
+                if (previous == null || next == null || previous.locale != next.locale) {
+                    return@mapIndexedNotNull null
+                }
+                if (previous.locale == current.locale) return@mapIndexedNotNull null
+
+                index to
+                    Decision(
+                        locale = previous.locale,
+                        confidence = DetectionConfidence.LOW,
+                        reasons = setOf(DetectionReason.ISOLATED_SWITCH_SMOOTHED),
+                    )
+            }
+        replacements.forEach { (index, decision) -> tokens[index].decision = decision }
+    }
+
+    private fun adjacentDecision(
+        text: String,
+        tokens: List<Token>,
+        index: Int,
+        step: Int,
+    ): Decision? {
+        val script = tokens[index].script
+        var candidateIndex = index + step
+        while (candidateIndex in tokens.indices) {
+            val candidate = tokens[candidateIndex]
+            if (candidate.script == ScriptGroup.NEUTRAL) {
+                val neutralText = text.substring(candidate.range.start, candidate.range.end)
+                if (neutralText.any { it in CONTEXT_BOUNDARIES }) return null
+                candidateIndex += step
+                continue
+            }
+            return candidate.decision.takeIf { candidate.script == script }
+        }
+        return null
+    }
+
     private fun merge(tokens: List<Token>): List<SpeechSegment> {
         val result = mutableListOf<SpeechSegment>()
         tokens.forEach { token ->
@@ -261,6 +318,17 @@ class MlLanguageAnalyzer(
         const val MEDIUM_CONFIDENCE = 0.5f
         const val HIGH_CONFIDENCE = 0.75f
         const val CONTEXT_RADIUS = 2
+        val CONTEXT_BOUNDARIES = setOf('.', '!', '?', '\n', '。', '！', '？')
+        val DETERMINISTIC_LANGUAGE_EVIDENCE =
+            setOf(
+                DetectionReason.UKRAINIAN_UNIQUE_CHARACTER,
+                DetectionReason.RUSSIAN_UNIQUE_CHARACTER,
+                DetectionReason.UKRAINIAN_WORD,
+                DetectionReason.RUSSIAN_WORD,
+                DetectionReason.GERMAN_UNIQUE_CHARACTER,
+                DetectionReason.GERMAN_WORD,
+                DetectionReason.ENGLISH_WORD,
+            )
         val UKRAINIAN_UNIQUE_CHARACTERS = setOf('і', 'ї', 'є', 'ґ')
         val RUSSIAN_UNIQUE_CHARACTERS = setOf('ы', 'э', 'ё', 'ъ')
         val GERMAN_UNIQUE_CHARACTERS = setOf('ä', 'ö', 'ü', 'ß')
