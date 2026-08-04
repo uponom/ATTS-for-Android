@@ -2,4 +2,25 @@
 <resources>
     <string name="app_name">Multilingual TTS Reader</string>
     <string name="share_explanation">Share text from another app to hear it read aloud.</string>
+    <string name="stop">Stop</string>
+    <string name="replay">Replay</string>
+    <string name="speech_rate">Speech rate: %1$s×</string>
+    <string name="state_no_text">No text</string>
+    <string name="state_initializing">Initializing speech…</string>
+    <string name="state_speaking">Speaking</string>
+    <string name="state_completed">Completed</string>
+    <string name="state_stopped">Stopped</string>
+    <string name="state_error">Speech error</string>
+    <string name="error_unsupported_share">Only shared plain text is supported.</string>
+    <string name="error_missing_text">The share did not include text.</string>
+    <string name="error_invalid_text">The shared text could not be read safely.</string>
+    <string name="error_empty_text">The shared text is empty.</string>
+    <string name="error_tts_initialization">Android Text-to-Speech could not initialize.</string>
+    <string name="error_locale_unavailable">A required language pack is unavailable.</string>
+    <string name="error_voice_unavailable">A required local voice is unavailable.</string>
+    <string name="error_request_rejected">The TTS engine rejected the speech request.</string>
+    <string name="error_synthesis_failed">The TTS engine could not finish speaking.</string>
+    <string name="error_provider_closed">The speech provider is no longer available.</string>
+    <string name="error_with_locales">%1$s Languages: %2$s.</string>
+    <string name="warning_degraded_locale">This TTS engine rejected multilingual spans. Speaking this text with one locale.</string>
 </resources>

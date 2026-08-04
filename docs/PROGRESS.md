@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 5 — Activity, ViewModel, and minimal Compose UI (next).
+Milestone 6 — final verification and documentation (next).
 
 ## Completed work
 
@@ -42,6 +42,19 @@ Milestone 5 — Activity, ViewModel, and minimal Compose UI (next).
   plain-text degraded fallback, stop, stale-callback rejection, and shutdown.
 - Completed milestone 4 acceptance criteria with 41 passing JVM/Robolectric
   tests.
+- Added a lifecycle-retained `ReaderViewModel` that owns the coordinator and
+  Android TTS provider, accepts both cold-start and replacement share intents,
+  and closes speech resources when permanently cleared.
+- Replaced the placeholder with a minimal Compose reader that shows the exact
+  source text, speech state, safe warnings/errors, Stop, Replay, and a
+  `0.5×–2.0×` rate slider committed on release.
+- Prevented restored process state from replaying an old share intent while
+  retaining playback across ordinary Activity configuration changes.
+- Added ViewModel and Robolectric Activity coverage for direct launch,
+  automatic cold-start playback, invalid shares, repeated `onNewIntent`,
+  controls, recreation, process restoration, and cleanup.
+- Completed milestone 5 acceptance criteria with 52 passing JVM/Robolectric
+  tests.
 
 ## Commands executed
 
@@ -59,6 +72,10 @@ Milestone 5 — Activity, ViewModel, and minimal Compose UI (next).
 - `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 4 (41
   tests).
 - `./gradlew lintDebug assembleDebug` — passed after milestone 4.
+- Focused ViewModel/Activity unit tests — passed after milestone 5.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 5 (52
+  tests).
+- `./gradlew lintDebug assembleDebug` — passed after milestone 5.
 
 ## Current failures
 
@@ -77,7 +94,7 @@ assertions.
 
 ## Remaining work
 
-- Complete milestones 5 and 6.
+- Complete milestone 6 final verification and documentation.
 - Run device tests if `adb` reports an available device.
 
 ## Blockers
@@ -87,6 +104,6 @@ environment inspection; this will be rechecked during final validation.
 
 ## Next action
 
-Implement the lifecycle-retained ViewModel, cold-start and `onNewIntent` share
-handling, exact-text display, state/error presentation, Stop, Replay, and rate
-controls.
+Run the complete verification matrix, inspect the merged manifest/APK and final
+diff, recheck `adb`, finish setup/device-validation documentation, and record
+all final results.

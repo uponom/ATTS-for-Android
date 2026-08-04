@@ -1,0 +1,236 @@
+package com.example.multilingualttsreader.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.multilingualttsreader.R
+import com.example.multilingualttsreader.intake.SharedTextError
+import com.example.multilingualttsreader.speech.SpeechPhase
+import com.example.multilingualttsreader.speech.provider.ProviderError
+import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
+import com.example.multilingualttsreader.speech.provider.ProviderWarning
+import com.example.multilingualttsreader.speech.provider.SpeechRequest
+import java.util.Locale
+
+@Composable
+@Suppress("FunctionName")
+internal fun ReaderScreen(
+    state: ReaderUiState,
+    onStop: () -> Unit,
+    onReplay: () -> Unit,
+    onRateChange: (Float) -> Unit,
+) {
+    val speech = state.speech
+    val document = speech.document
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (document == null) {
+                EmptyReaderContent(state.inputError)
+            } else {
+                Text(
+                    text = phaseLabel(speech.phase),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(Modifier.height(12.dp))
+                SelectionContainer(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                ) {
+                    Text(
+                        text = document.originalText,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                ReaderMessage(
+                    inputError = state.inputError,
+                    providerError = speech.error,
+                    warning = speech.warning,
+                )
+                RateControl(speech.rate, onRateChange)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                ) {
+                    OutlinedButton(
+                        onClick = onStop,
+                        enabled = speech.phase == SpeechPhase.INITIALIZING || speech.phase == SpeechPhase.SPEAKING,
+                    ) {
+                        Text(stringResource(R.string.stop))
+                    }
+                    Button(onClick = onReplay) {
+                        Text(stringResource(R.string.replay))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionName")
+private fun EmptyReaderContent(inputError: SharedTextError?) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.share_explanation),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        inputError?.let { error ->
+            Text(
+                text = inputErrorLabel(error),
+                modifier = Modifier.padding(top = 12.dp),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionName")
+private fun ReaderMessage(
+    inputError: SharedTextError?,
+    providerError: ProviderError?,
+    warning: ProviderWarning?,
+) {
+    val message =
+        when {
+            inputError != null -> inputErrorLabel(inputError)
+            providerError != null -> providerErrorLabel(providerError)
+            warning != null -> warningLabel(warning)
+            else -> null
+        }
+    message?.let {
+        Text(
+            text = it,
+            modifier = Modifier.padding(top = 12.dp),
+            color =
+                if (inputError != null || providerError != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.secondary
+                },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+@Suppress("FunctionName")
+private fun RateControl(
+    rate: Float,
+    onRateChange: (Float) -> Unit,
+) {
+    var pendingRate by remember(rate) { mutableFloatStateOf(rate) }
+    Text(
+        text = stringResource(R.string.speech_rate, String.format(Locale.ROOT, "%.1f", pendingRate)),
+        modifier = Modifier.padding(top = 16.dp),
+        style = MaterialTheme.typography.labelLarge,
+    )
+    Slider(
+        value = pendingRate,
+        onValueChange = { pendingRate = it },
+        onValueChangeFinished = { onRateChange(pendingRate) },
+        valueRange = SpeechRequest.MIN_RATE..SpeechRequest.MAX_RATE,
+        steps = 14,
+    )
+}
+
+@Composable
+private fun phaseLabel(phase: SpeechPhase): String =
+    stringResource(
+        when (phase) {
+            SpeechPhase.NO_TEXT -> R.string.state_no_text
+            SpeechPhase.INITIALIZING -> R.string.state_initializing
+            SpeechPhase.SPEAKING -> R.string.state_speaking
+            SpeechPhase.COMPLETED -> R.string.state_completed
+            SpeechPhase.STOPPED -> R.string.state_stopped
+            SpeechPhase.ERROR -> R.string.state_error
+        },
+    )
+
+@Composable
+private fun inputErrorLabel(error: SharedTextError): String =
+    stringResource(
+        when (error) {
+            SharedTextError.UNSUPPORTED_MIME_TYPE -> R.string.error_unsupported_share
+            SharedTextError.MISSING_TEXT -> R.string.error_missing_text
+            SharedTextError.INVALID_TEXT_TYPE -> R.string.error_invalid_text
+            SharedTextError.EMPTY_TEXT -> R.string.error_empty_text
+        },
+    )
+
+@Composable
+private fun providerErrorLabel(error: ProviderError): String {
+    val resource =
+        when (error.code) {
+            ProviderErrorCode.INITIALIZATION_FAILED -> R.string.error_tts_initialization
+            ProviderErrorCode.LOCALE_UNAVAILABLE -> R.string.error_locale_unavailable
+            ProviderErrorCode.VOICE_UNAVAILABLE -> R.string.error_voice_unavailable
+            ProviderErrorCode.REQUEST_REJECTED -> R.string.error_request_rejected
+            ProviderErrorCode.SYNTHESIS_FAILED -> R.string.error_synthesis_failed
+            ProviderErrorCode.PROVIDER_CLOSED -> R.string.error_provider_closed
+        }
+    val localeSuffix =
+        error.affectedLocales
+            .map { it.value }
+            .sorted()
+            .joinToString()
+    return if (localeSuffix.isEmpty()) {
+        stringResource(resource)
+    } else {
+        stringResource(R.string.error_with_locales, stringResource(resource), localeSuffix)
+    }
+}
+
+@Composable
+private fun warningLabel(warning: ProviderWarning): String =
+    stringResource(
+        when (warning) {
+            ProviderWarning.DEGRADED_TO_SINGLE_LOCALE -> R.string.warning_degraded_locale
+        },
+    )
+
+@Composable
+@Suppress("FunctionName")
+internal fun MultilingualTtsReaderTheme(content: @Composable () -> Unit) {
+    MaterialTheme(content = content)
+}

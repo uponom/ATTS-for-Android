@@ -1,57 +1,39 @@
 package com.example.multilingualttsreader.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.example.multilingualttsreader.R
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    internal val readerViewModel: ReaderViewModel by viewModels { createReaderViewModelFactory() }
+
+    internal open fun createReaderViewModelFactory(): ViewModelProvider.Factory = ReaderViewModel.Factory(applicationContext)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MultilingualTtsReaderTheme {
-                EmptyReaderScreen()
+                val state = readerViewModel.uiState.collectAsStateWithLifecycle()
+                ReaderScreen(
+                    state = state.value,
+                    onStop = readerViewModel::stop,
+                    onReplay = readerViewModel::replay,
+                    onRateChange = readerViewModel::setRate,
+                )
             }
         }
-    }
-}
-
-@Composable
-@Suppress("FunctionName")
-private fun EmptyReaderScreen() {
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = stringResource(R.string.share_explanation),
-                modifier = Modifier.padding(top = 12.dp),
-                style = MaterialTheme.typography.bodyLarge,
-            )
+        if (savedInstanceState == null) {
+            readerViewModel.acceptIntent(intent)
         }
     }
-}
 
-@Composable
-@Suppress("FunctionName")
-private fun MultilingualTtsReaderTheme(content: @Composable () -> Unit) {
-    MaterialTheme(content = content)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readerViewModel.acceptIntent(intent)
+    }
 }
