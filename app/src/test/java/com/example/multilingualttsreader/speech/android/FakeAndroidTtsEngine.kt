@@ -20,10 +20,21 @@ class FakeAndroidTtsEngineFactory(
 
 data class FakeSpokenItem(
     val text: CharSequence,
-    val queueMode: Int,
-    val utteranceId: String,
+    override val queueMode: Int,
+    override val utteranceId: String,
     val language: Locale?,
-)
+) : FakeQueuedItem
+
+data class FakeSilentItem(
+    val durationMillis: Long,
+    override val queueMode: Int,
+    override val utteranceId: String,
+) : FakeQueuedItem
+
+sealed interface FakeQueuedItem {
+    val queueMode: Int
+    val utteranceId: String
+}
 
 class FakeAndroidTtsEngine : AndroidTtsEngine {
     override var maxSpeechInputLength: Int = 4_000
@@ -31,7 +42,10 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
     val languageAvailability = mutableMapOf<String, Int>()
     val setLanguageResults = mutableMapOf<String, Int>()
     val speakResults = ArrayDeque<Int>()
+    val silentResults = ArrayDeque<Int>()
     val spokenItems = mutableListOf<FakeSpokenItem>()
+    val silentItems = mutableListOf<FakeSilentItem>()
+    val queuedItems = mutableListOf<FakeQueuedItem>()
     var currentLanguage: Locale? = null
     var speechRate: Float? = null
     var setSpeechRateResult = TextToSpeech.SUCCESS
@@ -61,8 +75,21 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         queueMode: Int,
         utteranceId: String,
     ): Int {
-        spokenItems += FakeSpokenItem(text, queueMode, utteranceId, currentLanguage)
+        val item = FakeSpokenItem(text, queueMode, utteranceId, currentLanguage)
+        spokenItems += item
+        queuedItems += item
         return speakResults.pollFirst() ?: TextToSpeech.SUCCESS
+    }
+
+    override fun playSilentUtterance(
+        durationMillis: Long,
+        queueMode: Int,
+        utteranceId: String,
+    ): Int {
+        val item = FakeSilentItem(durationMillis, queueMode, utteranceId)
+        silentItems += item
+        queuedItems += item
+        return silentResults.pollFirst() ?: TextToSpeech.SUCCESS
     }
 
     override fun stop(): Int {

@@ -109,6 +109,25 @@ change timbre. Keeping one persona while changing language is a capability for
 a future provider with a true multilingual voice; it cannot be claimed or
 reliably emulated by the current Android provider.
 
+## Speech semantics for punctuation and numbers
+
+The exact `SpeechDocument` remains untouched. During Android rendering,
+version 1.5 recognizes bounded decimal forms with one comma or point separator
+and applies
+[`TtsSpan.DecimalBuilder(integerPart, fractionalPart)`](https://developer.android.com/reference/android/text/style/TtsSpan.DecimalBuilder)
+to the exact UTF-16 range. A dotted version such as `1.2.3` is deliberately
+excluded. This metadata asks the installed engine to synthesize a decimal
+rather than silently discarding the separator; the final localized phrase
+remains engine-dependent.
+
+An em dash or en dash becomes its own source-backed Android playback unit using
+[`playSilentUtterance(300 ms)`](https://developer.android.com/reference/android/speech/tts/TextToSpeech#playSilentUtterance(long,%20int,%20java.lang.String)).
+Text before and after it remains in ordered speech units, while the dash itself
+is not submitted as speech. The silent unit has a unique utterance ID and source
+range, participates in completion/error/stop callbacks, and uses `QUEUE_ADD`
+like other noninitial units. This makes the minimum pause deterministic without
+changing displayed text, source offsets, Stop/Continue, or Replay behavior.
+
 ## Playback position and continuation
 
 `SpeechEvent.Progress` carries provider-neutral source ranges. Android TTS

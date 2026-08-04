@@ -31,6 +31,12 @@ multiword language islands. Locale-homogeneous Android TTS units are queued up
 front (`QUEUE_FLUSH`, then `QUEUE_ADD`) to remove the app-side wait between
 utterances. The engine can still introduce its own boundary pause.
 
+Version 1.5 gives em/en dashes a deliberate 300 ms pause using an Android TTS
+silent utterance. Decimal forms such as `5,03` and `5.03` retain their exact
+displayed characters but receive a semantic Android `TtsSpan` containing the
+integer and fractional parts. The installed engine decides the final localized
+wording, for example “point zero three” or a grammatical fractional form.
+
 ## Requirements
 
 - JDK 17
@@ -86,7 +92,7 @@ the required language data. Use Android's Share action from another app and
 select Multilingual TTS Reader. The complete manual checklist is in
 [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md#manual-device-checklist).
 
-Android TTS engines vary in their support for `LocaleSpan`. Version 1.4 keeps
+Android TTS engines vary in their support for `LocaleSpan`. Version 1.5 keeps
 the exact spans but also speaks locale-homogeneous ranges sequentially and calls
 `setLanguage()` before each range. Automated tests verify that switching and a
 device test exercises the real bundled ML model, including the reported
@@ -114,7 +120,7 @@ share should complete silently.
 
 ## Privacy
 
-Version 1.4 has no Internet permission, accounts, app analytics, crash
+Version 1.5 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified

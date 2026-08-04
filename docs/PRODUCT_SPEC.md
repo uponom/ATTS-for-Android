@@ -26,6 +26,8 @@ handle both a cold start and a new share delivered to the existing task.
     language boundary.
 11. Version 1.4 smooths isolated weak ML switches inside stable same-script
     context and prequeues locale units to reduce app-introduced boundary delay.
+12. Version 1.5 assigns a 300 ms semantic pause to long dashes and marks decimal
+    numbers for locale-aware synthesis without changing their source text.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -84,6 +86,10 @@ defaults until settings are implemented.
 - Share `Assassin's Creed IV Black Flag Resynced получила крупный
   патч: Ubisoft добавила функцию, о которой просили многие игроки`
   and confirm `просили` remains Russian.
+- Share `PlayStation 5 — 5,03 ГБ`; confirm a noticeable pause at the dash
+  and that the decimal separator is represented in the spoken number.
+- Compare comma and point decimals such as `5,03` and `5.03`; wording may vary
+  by locale/engine, but neither may collapse into an unrelated integer.
 - Put the device in light mode and confirm the app remains dark from launch.
 - Verify whitespace, paragraphs, quotes, punctuation, emoji, and word order.
 - Share smileys, flags, keycaps, skin tones, and family ZWJ sequences; confirm

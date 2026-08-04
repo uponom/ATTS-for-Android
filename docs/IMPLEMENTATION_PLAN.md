@@ -273,12 +273,43 @@ assembleDebug`, `./gradlew connectedDebugAndroidTest`, AAPT/security scans,
 install/share smoke test, listening checklist, local commit, and push to
 `origin/main`.
 
+## Milestone 11: punctuation pauses and decimal semantics — complete
+
+**Dependencies:** version 1.4 ordered Android TTS units, exact UTF-16 source
+ranges, and Android API 21 `TtsSpan`/silent-utterance support.
+
+**Work:** reproduce `PlayStation 5 — 5,03 ГБ`; annotate bounded comma/point
+decimals with their integer and fractional parts; exclude multi-separator
+versions; split em/en dashes into 300 ms source-backed silent utterances; keep
+queue ordering, progress, Stop/Continue, and sanitized failures; bump to 1.5.
+
+**Dependency decision:** use only Android platform APIs.
+`TtsSpan.DecimalBuilder` supplies semantic decimal metadata and
+`TextToSpeech.playSilentUtterance` supplies deterministic queueable silence, so
+no text-normalization or number-to-words dependency is justified.
+
+**Risks:** installed engines can differ in their spoken decimal grammar;
+overbroad number matching could misclassify version strings; a silent-utterance
+failure must terminate the session safely; fixed silence must remain natural at
+different speech rates.
+
+**Acceptance:** exact displayed text and offsets remain unchanged; `5,03` and
+`5.03` carry a decimal `TtsSpan` with `5`/`03`; `1.2.3` is not marked; the dash
+is replaced only in the playback queue by one 300 ms silent unit; queue modes,
+source progress, completion, rejection, and prior controls remain covered; all
+format, 79 unit/Robolectric tests, lint, build, check, and connected tests pass.
+
+**Verification:** focused renderer/provider regressions, `./gradlew ktlintCheck
+testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check
+assembleDebug`, `./gradlew connectedDebugAndroidTest`, AAPT/security scans,
+install and exact-share smoke test, listening checklist, commit, and push.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility/background services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.4 has no settings screen or preference persistence: dark
+builders. Version 1.5 has no settings screen or preference persistence: dark
 theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual voice quality, residual boundary

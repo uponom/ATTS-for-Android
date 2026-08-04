@@ -208,14 +208,12 @@ private class AndroidTtsSession(
 ) : SpeechSession,
     AndroidTtsProgressListener {
     private val units =
-        chunks.mapNotNull { chunk ->
-            val rendered =
-                renderer.render(
-                    document = request.document,
-                    chunk = chunk,
-                    speakEmoji = request.speakEmoji,
-                )
-            AndroidTtsUnit(chunk, rendered).takeUnless { rendered.plainText.isBlank() }
+        chunks.flatMap { chunk ->
+            planUnits(
+                request = request,
+                chunk = chunk,
+                renderer = renderer,
+            )
         }
     private val eventChannel = Channel<SpeechEvent>(Channel.UNLIMITED)
     override val events: Flow<SpeechEvent> = eventChannel.receiveAsFlow()
@@ -250,7 +248,7 @@ private class AndroidTtsSession(
             started = true
             eventChannel.trySend(SpeechEvent.Started)
         }
-        eventChannel.trySend(SpeechEvent.Progress(units[chunkIndex].chunk.sourceRange))
+        eventChannel.trySend(SpeechEvent.Progress(units[chunkIndex].sourceRange))
     }
 
     override fun onRangeStart(
@@ -259,7 +257,9 @@ private class AndroidTtsSession(
         end: Int,
     ) {
         if (!isExpected(utteranceId) || terminal) return
-        val chunkRange = units[chunkIndex].chunk.sourceRange
+        val currentUnit = units[chunkIndex]
+        if (currentUnit !is AndroidTtsUnit.Speech) return
+        val chunkRange = currentUnit.sourceRange
         if (start < 0 || end <= start || end > chunkRange.length) return
         eventChannel.trySend(
             SpeechEvent.Progress(
@@ -300,6 +300,30 @@ private class AndroidTtsSession(
         unit: AndroidTtsUnit,
         index: Int,
     ): ProviderError? {
+        val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        val utteranceId = "$id:$index"
+        return when (unit) {
+            is AndroidTtsUnit.Silence ->
+                if (
+                    engine.playSilentUtterance(
+                        unit.durationMillis,
+                        queueMode,
+                        utteranceId,
+                    ) == TextToSpeech.SUCCESS
+                ) {
+                    null
+                } else {
+                    ProviderError(ProviderErrorCode.REQUEST_REJECTED)
+                }
+            is AndroidTtsUnit.Speech -> submitSpeech(unit, queueMode, utteranceId)
+        }
+    }
+
+    private fun submitSpeech(
+        unit: AndroidTtsUnit.Speech,
+        queueMode: Int,
+        utteranceId: String,
+    ): ProviderError? {
         val rendered = unit.rendered
         if (engine.setLanguage(Locale.forLanguageTag(rendered.dominantLocale.value)) < TextToSpeech.LANG_AVAILABLE) {
             return ProviderError(
@@ -307,11 +331,7 @@ private class AndroidTtsSession(
                 setOf(rendered.dominantLocale),
             )
         }
-        val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        val utteranceId = "$id:$index"
-        if (engine.speak(rendered.spannedText, queueMode, utteranceId) == TextToSpeech.SUCCESS) {
-            return null
-        }
+        if (engine.speak(rendered.spannedText, queueMode, utteranceId) == TextToSpeech.SUCCESS) return null
         if (!degradedWarningSent) {
             degradedWarningSent = true
             eventChannel.trySend(SpeechEvent.Warning(ProviderWarning.DEGRADED_TO_SINGLE_LOCALE))
@@ -344,7 +364,65 @@ private class AndroidTtsSession(
     private fun expectedUtteranceId(): String = "$id:$chunkIndex"
 }
 
-private data class AndroidTtsUnit(
-    val chunk: SpeechChunk,
-    val rendered: RenderedSpeechChunk,
-)
+private sealed interface AndroidTtsUnit {
+    val sourceRange: SourceRange
+
+    data class Speech(
+        val chunk: SpeechChunk,
+        val rendered: RenderedSpeechChunk,
+    ) : AndroidTtsUnit {
+        override val sourceRange: SourceRange = chunk.sourceRange
+    }
+
+    data class Silence(
+        override val sourceRange: SourceRange,
+        val durationMillis: Long,
+    ) : AndroidTtsUnit
+}
+
+private fun planUnits(
+    request: SpeechRequest,
+    chunk: SpeechChunk,
+    renderer: AndroidTtsRenderer,
+): List<AndroidTtsUnit> {
+    val units = mutableListOf<AndroidTtsUnit>()
+    var speechStart = chunk.sourceRange.start
+    for (index in chunk.sourceRange.start until chunk.sourceRange.end) {
+        if (request.document.originalText[index] !in LONG_DASHES) continue
+        addSpeechUnit(units, request, chunk, SourceRange(speechStart, index), renderer)
+        units += AndroidTtsUnit.Silence(SourceRange(index, index + 1), LONG_DASH_PAUSE_MILLIS)
+        speechStart = index + 1
+    }
+    addSpeechUnit(units, request, chunk, SourceRange(speechStart, chunk.sourceRange.end), renderer)
+    return units
+}
+
+private fun addSpeechUnit(
+    units: MutableList<AndroidTtsUnit>,
+    request: SpeechRequest,
+    parentChunk: SpeechChunk,
+    sourceRange: SourceRange,
+    renderer: AndroidTtsRenderer,
+) {
+    if (sourceRange.length == 0) return
+    val chunk =
+        SpeechChunk(
+            sourceRange = sourceRange,
+            segments =
+                parentChunk.segments.mapNotNull { segment ->
+                    segment.range.intersection(sourceRange)?.let { intersection ->
+                        segment.copy(range = intersection)
+                    }
+                },
+        )
+    val rendered =
+        renderer.render(
+            document = request.document,
+            chunk = chunk,
+            speakEmoji = request.speakEmoji,
+        )
+    if (!rendered.plainText.isBlank()) units += AndroidTtsUnit.Speech(chunk, rendered)
+}
+
+private const val LONG_DASH_PAUSE_MILLIS = 300L
+private val LONG_DASHES = setOf('—', '–')

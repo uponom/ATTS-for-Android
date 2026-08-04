@@ -47,6 +47,12 @@ interface AndroidTtsEngine {
         utteranceId: String,
     ): Int
 
+    fun playSilentUtterance(
+        durationMillis: Long,
+        queueMode: Int,
+        utteranceId: String,
+    ): Int
+
     fun stop(): Int
 
     fun shutdown()
@@ -127,6 +133,12 @@ private class PlatformAndroidTtsEngine(
         queueMode: Int,
         utteranceId: String,
     ): Int = textToSpeech.speak(text, queueMode, Bundle(), utteranceId)
+
+    override fun playSilentUtterance(
+        durationMillis: Long,
+        queueMode: Int,
+        utteranceId: String,
+    ): Int = textToSpeech.playSilentUtterance(durationMillis, queueMode, utteranceId)
 
     override fun stop(): Int = textToSpeech.stop()
 

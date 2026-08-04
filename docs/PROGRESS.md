@@ -2,11 +2,11 @@
 
 ## Current milestone
 
-Milestone 10 complete: version 1.4 smooths isolated weak ML language switches
-inside stable context and prequeues locale-homogeneous Android TTS units. The
-reported `просили` regression is verified with the real bundled model on a
-connected Android 12 phone; residual pause and voice timbre remain listening
-checks and engine/provider limitations.
+Milestone 11 complete: version 1.5 gives long dashes a deterministic 300 ms
+pause and supplies semantic decimal metadata for comma/point forms. The exact
+`PlayStation 5 — 5,03 ГБ` share is installed and launched on the connected
+Android 12 phone; audible decimal wording and pause quality remain listening
+checks because the installed engine produces the final audio.
 
 ## Completed work
 
@@ -140,6 +140,19 @@ checks and engine/provider limitations.
 - Bumped the application to version code 5 / version name 1.4 and completed
   milestone 10 acceptance criteria with 75 JVM/Robolectric tests and two device
   tests passing.
+- Reproduced that the previous renderer supplied neither a decimal `TtsSpan`
+  nor an explicit pause unit for `PlayStation 5 — 5,03 ГБ`.
+- Added bounded comma/point decimal recognition and exact-range
+  `TtsSpan.DecimalBuilder` metadata while excluding dotted versions such as
+  `1.2.3`.
+- Split em/en dashes into source-backed 300 ms `playSilentUtterance` units,
+  retaining ordered queue modes, progress ranges, completion, stop, and safe
+  rejection behavior.
+- Kept displayed text, `SpeechDocument`, punctuation, and all UTF-16 offsets
+  unchanged; the semantic adaptation exists only inside the Android provider.
+- Bumped the application to version code 6 / version name 1.5 and completed
+  milestone 11 acceptance criteria with 79 JVM/Robolectric tests and two device
+  tests passing.
 
 ## Commands executed
 
@@ -223,6 +236,19 @@ checks and engine/provider limitations.
   36, and no Internet/network-state/platform runtime permission.
 - `adb install -r` installed version 1.4; the exact reported `ACTION_SEND`
   cold-start launched in 1,005 ms and app-scoped error logcat was empty.
+- New decimal-span and dash-pause regressions first failed against version 1.4,
+  then passed after the semantic renderer/provider changes.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.5 (79 tests,
+  zero failures/errors).
+- `./gradlew lintDebug assembleDebug` and `./gradlew check assembleDebug` —
+  passed; lint reports zero errors and nine informational version warnings.
+- `./gradlew connectedDebugAndroidTest` — passed two real-model tests again on
+  M2002J9G / Android 12.
+- AAPT confirmed version code 6 / name 1.5, minSdk 26, target SDK 36, and no
+  Internet/network-state/platform runtime permission.
+- `adb install -r` installed version 1.5; exact `ACTION_SEND` cold-start for
+  `PlayStation 5 — 5,03 ГБ` launched in 981 ms and app-scoped error logcat was
+  empty.
 
 ## Current failures
 
@@ -275,12 +301,18 @@ deferred to a dedicated dependency-upgrade milestone.
 - Do not claim a uniform Android TTS voice across locales: `setLanguage()`
   selects an engine default voice per locale. A consistent persona belongs to
   a future provider with an explicit multilingual-voice capability.
+- Use Android `TtsSpan.DecimalBuilder` rather than rewriting decimal text or
+  adding a number-to-words dependency; preserve leading fractional zeros and
+  let the selected locale/engine choose grammatical wording.
+- Use a fixed 300 ms platform silent utterance for em/en dashes. This guarantees
+  a minimum boundary pause while keeping the dash's source range and avoiding
+  speech-text reconstruction.
 
 ## Remaining work
 
-- Listen to the installed version 1.4 reading the exact reported sentence and
-  confirm that `просили` sounds Russian and whether the reduced transition
-  gaps are acceptable.
+- Listen to the installed version 1.5 reading `PlayStation 5 — 5,03 ГБ` and
+  confirm that the 300 ms dash pause is natural and that the selected engine
+  verbalizes the decimal separator/fraction.
 - Continue the broader manual checklist for missing voices, other engines, and
   very long live playback where useful.
 - For a genuinely consistent timbre across all languages, implement the first
@@ -297,23 +329,23 @@ prosody, or audible emoji silence; those remain human listening checks.
 
 ## Next action
 
-Have the user listen to the already installed version 1.4 and confirm the
-Russian classification and transition pause. Treat a single cross-language
-timbre as the main acceptance criterion for the first BYOK multilingual cloud
-provider.
+Have the user listen to the already installed and opened version 1.5. If the
+engine ignores `TtsSpan.DecimalBuilder`, add a documented locale-aware spoken
+fallback at rendering time; otherwise retain the platform semantic form.
 
 ## Final verification record
 
 - Date: 2026-08-04 (Europe/Berlin).
-- Automated JVM/Robolectric tests: 75 passed; 0 failed; 0 errors.
+- Automated JVM/Robolectric tests: 79 passed; 0 failed; 0 errors.
 - Connected device tests: 2 passed; 0 failed; 0 errors on M2002J9G / Android 12.
 - APK: `app/build/outputs/apk/debug/app-debug.apk`, 18,081,614 bytes.
 - APK SHA-256:
-  `4aacb2a6de22971dcd1443f7ab77bec7ccab050c4bf6f16d9f92704219631591`.
+  `bbf834d9e9316a7f327c3e0e01655ef56d7b9bb56760ba437903374e3c996ca8`.
 - Automatically verified: extraction, four-language segmentation, exact UTF-16
   ranges and reconstruction, bundled-ML decision/fallback/phrase-context
   behavior, isolated-switch smoothing and safeguards, real-model English ranges
-  and Russian `просили` context, stale analysis suppression, emoji
+  and Russian `просили` context, decimal metadata/range protection,
+  long-dash pause queueing and failures, stale analysis suppression, emoji
   filtering/silent completion, chunking, upfront per-range locale queueing,
   provider/coordinator transitions, continuation offsets,
   progress mapping, Stop/Continue, rate continuation, Replay reset,
@@ -321,6 +353,6 @@ provider.
   lifecycle retention, process restoration, controls, formatting, lint,
   compilation, manifest configuration, network-permission removal, backup
   exclusions, and repository hygiene.
-- Human listening still required: actual pronunciation, residual transition
-  pause quality, cross-locale timbre, audible emoji silence, missing voice data,
-  very long playback, and comparison of multiple TTS engines.
+- Human listening still required: decimal wording, long-dash and transition
+  pause quality, actual pronunciation, cross-locale timbre, audible emoji
+  silence, missing voice data, very long playback, and comparison of engines.

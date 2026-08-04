@@ -187,6 +187,59 @@ class AndroidTextToSpeechProviderTest {
         }
 
     @Test
+    fun `queues a noticeable pause for long dashes without speaking them`() =
+        runTest {
+            listOf('—', '–').forEach { dash ->
+                val factory = FakeAndroidTtsEngineFactory()
+                val provider = AndroidTextToSpeechProvider(factory)
+                val source = "PlayStation 5 $dash 5,03 ГБ"
+
+                val result =
+                    provider.start(SpeechRequest(segmenter.segment(source), 1f)) as ProviderStartResult.Started
+                val collectedEvents = async { result.session.events.toList() }
+
+                assertEquals(1, factory.engine.silentItems.size)
+                assertEquals(
+                    300L,
+                    factory.engine.silentItems
+                        .single()
+                        .durationMillis,
+                )
+                assertEquals(
+                    listOf(
+                        TextToSpeech.QUEUE_FLUSH,
+                        TextToSpeech.QUEUE_ADD,
+                        TextToSpeech.QUEUE_ADD,
+                        TextToSpeech.QUEUE_ADD,
+                    ),
+                    factory.engine.queuedItems.map { it.queueMode },
+                )
+                assertEquals(
+                    listOf("PlayStation 5 ", " 5,03 ", "ГБ"),
+                    factory.engine.spokenItems.map { it.text.toString() },
+                )
+
+                factory.engine.queuedItems.forEach { item ->
+                    factory.engine.emitStart(item.utteranceId)
+                    factory.engine.emitDone(item.utteranceId)
+                }
+                val dashStart = source.indexOf(dash)
+                val russianStart = source.indexOf("ГБ")
+                assertEquals(
+                    listOf(
+                        SpeechEvent.Started,
+                        SpeechEvent.Progress(SourceRange(0, dashStart)),
+                        SpeechEvent.Progress(SourceRange(dashStart, dashStart + 1)),
+                        SpeechEvent.Progress(SourceRange(dashStart + 1, russianStart)),
+                        SpeechEvent.Progress(SourceRange(russianStart, source.length)),
+                        SpeechEvent.Completed,
+                    ),
+                    collectedEvents.await(),
+                )
+            }
+        }
+
+    @Test
     fun `starts at requested source offset and maps engine progress to source`() =
         runTest {
             val factory = FakeAndroidTtsEngineFactory()
@@ -261,6 +314,22 @@ class AndroidTextToSpeechProviderTest {
             val provider = AndroidTextToSpeechProvider(factory)
 
             val result = provider.start(SpeechRequest(segmenter.segment("Hello"), 1f))
+
+            assertEquals(
+                ProviderErrorCode.REQUEST_REJECTED,
+                (result as ProviderStartResult.Failed).error.code,
+            )
+            assertEquals(1, factory.engine.stopCount)
+        }
+
+    @Test
+    fun `returns request error when a semantic pause is rejected`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            factory.engine.silentResults += TextToSpeech.ERROR
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            val result = provider.start(SpeechRequest(segmenter.segment("one — two"), 1f))
 
             assertEquals(
                 ProviderErrorCode.REQUEST_REJECTED,

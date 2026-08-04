@@ -3,6 +3,7 @@ package com.example.multilingualttsreader.speech.android
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.LocaleSpan
+import android.text.style.TtsSpan
 import com.example.multilingualttsreader.analysis.SpeechChunk
 import com.example.multilingualttsreader.domain.LocaleTag
 import com.example.multilingualttsreader.domain.SpeechDocument
@@ -38,6 +39,7 @@ class AndroidTtsRenderer(
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
         }
+        addDecimalSpans(spannedText)
         val dominantSegment =
             chunk.segments.maxBy { segment ->
                 document.originalText
@@ -45,5 +47,35 @@ class AndroidTtsRenderer(
                     .count(Char::isLetter)
             }
         return RenderedSpeechChunk(spannedText, plainText, dominantSegment.locale)
+    }
+
+    private fun addDecimalSpans(text: SpannableString) {
+        DECIMAL_PATTERN.findAll(text).forEach { match ->
+            if (match.isPartOfLongerSeparatedNumber(text)) return@forEach
+            text.setSpan(
+                TtsSpan
+                    .DecimalBuilder(
+                        match.groupValues[1],
+                        match.groupValues[2],
+                    ).build(),
+                match.range.first,
+                match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+    }
+
+    private fun MatchResult.isPartOfLongerSeparatedNumber(text: CharSequence): Boolean {
+        val before = range.first - 1
+        if (before > 0 && text[before] in DECIMAL_SEPARATORS && text[before - 1].isDigit()) return true
+        val after = range.last + 1
+        return after + 1 < text.length &&
+            text[after] in DECIMAL_SEPARATORS &&
+            text[after + 1].isDigit()
+    }
+
+    private companion object {
+        val DECIMAL_PATTERN = Regex("(?<![\\p{L}\\p{N}.,])([+-]?\\d+)[,.](\\d+)(?![\\p{L}\\p{N}])")
+        val DECIMAL_SEPARATORS = setOf('.', ',')
     }
 }
