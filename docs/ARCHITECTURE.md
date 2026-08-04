@@ -1,0 +1,92 @@
+# Architecture
+
+## Pipeline
+
+`Intent` -> share adapter -> exact-text validation -> deterministic language
+analysis -> `SpeechDocument` -> `SpeechCoordinator` -> selected provider ->
+session events -> UI state.
+
+The single app module uses package boundaries rather than speculative Gradle
+modules. Pure Kotlin domain, analysis, chunking, and coordination code remains
+independent of Android TTS and can be extracted later without redesign.
+
+## Domain model and invariants
+
+`SpeechDocument` owns the exact original `String`. `SpeechSegment` stores an
+end-exclusive UTF-16 source range, a BCP-47 locale tag, confidence, and a set of
+detection reasons. Segments are immutable, ordered, nonempty, nonoverlapping,
+contiguous, and cover the whole string. Text is never reconstructed from
+tokens. Semantic segment types are intentionally omitted because version 1 has
+no consumer for them.
+
+The normalization stage validates blank input and otherwise returns the same
+string reference. Android offsets and `LocaleSpan` use UTF-16 indices, so the
+analyzer and chunker use the same coordinate system and avoid splitting a
+surrogate pair.
+
+## Deterministic language analysis
+
+The scanner separates Cyrillic, Latin, and neutral runs while retaining exact
+ranges. Ukrainian-only letters (`і`, `ї`, `є`, `ґ`) and Russian-only markers
+(`ы`, `э`, `ё`, `ъ`) provide strong evidence. Small fixed word lists provide
+additional Russian/Ukrainian and English/German evidence. Shared or unknown
+words inherit the nearest classified run of the same script, preferring the
+left on a tie. Cyrillic without evidence defaults to `ru-RU`; Latin defaults to
+`en-US`.
+
+Neutral whitespace and punctuation inherit the preceding locale, or the next
+locale at the beginning. Adjacent equal-locale ranges are merged. ML Kit is not
+used: it would add model/download behavior without being justified by version
+1 requirements. `LanguageSegmenter` remains replaceable.
+
+## Provider boundary
+
+The provider API exposes identity, availability, capabilities, locale/voice
+inventory, a request, a stoppable session, and typed events. A session promises
+only stop and terminal completion/error. Delivery mode and capabilities record
+whether a provider plays directly or produces audio, and whether it supports
+multilingual input, streaming, SSML, or optional controls.
+
+Android TTS is a direct-playback provider. A future cloud module can implement
+provider-specific synthesis and compose it with an audio player behind the
+same session boundary. The common interface will not gain pause/resume or
+provider-specific settings until a real provider requires them.
+
+## Android TTS rendering and fallback
+
+The chunker uses the engine maximum and prefers paragraph, line, sentence, then
+whitespace boundaries. The provider speaks one chunk at a time. Each chunk is
+rendered as `SpannableString` with rebased `LocaleSpan` ranges. Required locales
+are checked before playback; engine calls are made on the main thread and
+tracked with unique utterance IDs.
+
+If a spanned call is rejected synchronously, the provider retries that chunk
+once as plain text using its dominant locale and publishes a degraded warning.
+An engine that silently ignores spans cannot be detected reliably; users must
+install a different engine or language data. Initialization, locale, voice,
+submission, synthesis, and lifecycle failures remain distinct and sanitized.
+
+## Lifecycle and state
+
+One `singleTask` Activity forwards both `onCreate` and `onNewIntent` to a
+retained ViewModel. The coordinator stops the old session before a replacement
+and rejects stale provider events with generation IDs. The ViewModel owns the
+provider and closes it from `onCleared`, allowing configuration changes without
+interrupting playback. Process death does not resume old speech.
+
+## BYOK extension
+
+Future provider modules receive secrets through a narrow configuration boundary
+backed by Android Keystore encryption. Secret and nonsecret settings remain
+separate. Provider modules must redact text and credentials and declare network
+use explicitly. There is no dynamic code loading, generic request builder, or
+developer-owned API key.
+
+## Dependency decisions
+
+- AndroidX Activity, Lifecycle, and Compose implement the minimal UI and
+  retained state without a DI or navigation framework.
+- Kotlin coroutines provide structured provider/session events and `StateFlow`.
+- ktlint is build-only formatting enforcement.
+- Robolectric is test-only and covers Android Intent/span behavior without a
+  device; pure logic uses ordinary JVM tests.
