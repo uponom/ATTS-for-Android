@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 3 — provider boundary and speech coordination (next).
+Milestone 4 — Android TextToSpeech provider and renderer (next).
 
 ## Completed work
 
@@ -27,6 +27,13 @@ Milestone 3 — provider boundary and speech coordination (next).
 - Added range-preserving long-text chunking with Unicode-safe hard boundaries.
 - Completed milestone 2 acceptance criteria with 19 passing JVM/Robolectric
   tests.
+- Added the minimal provider identity, capabilities, availability, voice,
+  request, session, event, warning, and sanitized error contracts.
+- Added a single-thread-confined speech coordinator with automatic start,
+  replacement generations, completion/failure states, idempotent stop, replay,
+  rate normalization/restart, and lifecycle closure.
+- Added a controllable fake provider and 11 orchestration tests; 30 tests now
+  pass in total.
 
 ## Commands executed
 
@@ -39,6 +46,8 @@ Milestone 3 — provider boundary and speech coordination (next).
 - `./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug` — passed.
 - `./gradlew ktlintCheck testDebugUnitTest` — passed (19 tests).
 - `./gradlew lintDebug assembleDebug` — passed after milestone 2 changes.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 3 (30 tests).
+- `./gradlew lintDebug assembleDebug` — passed after milestone 3.
 
 ## Current failures
 
@@ -67,5 +76,5 @@ environment inspection; this will be rechecked during final validation.
 
 ## Next action
 
-Implement the provider/session boundary, fake provider, coordinator state
-machine, and stop/replay/rate/replacement behavior.
+Implement the Android TTS engine adapter, locale/voice preflight, `LocaleSpan`
+renderer, ordered chunks, callbacks, fallback, stop, and shutdown.

@@ -1,0 +1,180 @@
+package com.example.multilingualttsreader.speech
+
+import com.example.multilingualttsreader.analysis.DeterministicLanguageSegmenter
+import com.example.multilingualttsreader.domain.SupportedLocales
+import com.example.multilingualttsreader.speech.provider.ProviderAvailability
+import com.example.multilingualttsreader.speech.provider.ProviderError
+import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
+import com.example.multilingualttsreader.speech.provider.ProviderStartResult
+import com.example.multilingualttsreader.speech.provider.ProviderWarning
+import com.example.multilingualttsreader.speech.provider.SpeechEvent
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SpeechCoordinatorTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val provider = FakeSpeechProvider()
+    private val coordinator = SpeechCoordinator(provider, scope)
+    private val segmenter = DeterministicLanguageSegmenter()
+
+    @Test
+    fun `starts automatically and completes from provider events`() {
+        coordinator.speak(segmenter.segment("Hello world"))
+        scope.advanceUntilIdle()
+
+        assertEquals(SpeechPhase.INITIALIZING, coordinator.state.value.phase)
+        provider.sessions.single().emit(SpeechEvent.Started)
+        scope.advanceUntilIdle()
+        assertEquals(SpeechPhase.SPEAKING, coordinator.state.value.phase)
+
+        provider.sessions.single().emit(SpeechEvent.Completed)
+        scope.advanceUntilIdle()
+        assertEquals(SpeechPhase.COMPLETED, coordinator.state.value.phase)
+        assertNull(coordinator.state.value.error)
+    }
+
+    @Test
+    fun `reports provider preparation start and missing locale errors`() {
+        provider.availability =
+            ProviderAvailability.Unavailable(ProviderError(ProviderErrorCode.INITIALIZATION_FAILED))
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+        assertEquals(
+            ProviderErrorCode.INITIALIZATION_FAILED,
+            coordinator.state.value.error
+                ?.code,
+        )
+
+        provider.availability = ProviderAvailability.Available(setOf(SupportedLocales.Russian), emptyList())
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+        assertEquals(
+            ProviderErrorCode.LOCALE_UNAVAILABLE,
+            coordinator.state.value.error
+                ?.code,
+        )
+
+        provider.availability = ProviderAvailability.Available(SupportedLocales.all, emptyList())
+        provider.startFailure = ProviderStartResult.Failed(ProviderError(ProviderErrorCode.REQUEST_REJECTED))
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+        assertEquals(
+            ProviderErrorCode.REQUEST_REJECTED,
+            coordinator.state.value.error
+                ?.code,
+        )
+    }
+
+    @Test
+    fun `reports missing Ukrainian locale explicitly`() {
+        provider.availability =
+            ProviderAvailability.Available(SupportedLocales.all - SupportedLocales.Ukrainian, emptyList())
+
+        coordinator.speak(segmenter.segment("Український користувач"))
+        scope.advanceUntilIdle()
+
+        assertEquals(
+            setOf(SupportedLocales.Ukrainian),
+            coordinator.state.value.error
+                ?.affectedLocales,
+        )
+    }
+
+    @Test
+    fun `stop is idempotent and retains document`() {
+        val document = segmenter.segment("Hello")
+        coordinator.speak(document)
+        scope.advanceUntilIdle()
+        val session = provider.sessions.single()
+
+        coordinator.stop()
+        coordinator.stop()
+        scope.advanceUntilIdle()
+
+        assertEquals(1, session.stopCount)
+        assertEquals(SpeechPhase.STOPPED, coordinator.state.value.phase)
+        assertEquals(document, coordinator.state.value.document)
+    }
+
+    @Test
+    fun `replay starts a new session with the same document`() {
+        val document = segmenter.segment("Hello")
+        coordinator.speak(document)
+        scope.advanceUntilIdle()
+        coordinator.stop()
+
+        coordinator.replay()
+        scope.advanceUntilIdle()
+
+        assertEquals(2, provider.requests.size)
+        assertEquals(document, provider.requests.last().document)
+    }
+
+    @Test
+    fun `rate is clamped rounded and restarts active speech`() {
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+        provider.sessions.single().emit(SpeechEvent.Started)
+        scope.advanceUntilIdle()
+
+        coordinator.setRate(1.56f)
+        scope.advanceUntilIdle()
+
+        assertEquals(1.6f, coordinator.state.value.rate)
+        assertEquals(1, provider.sessions.first().stopCount)
+        assertEquals(1.6f, provider.requests.last().rate)
+
+        coordinator.setRate(9f)
+        scope.advanceUntilIdle()
+        assertEquals(2f, coordinator.state.value.rate)
+    }
+
+    @Test
+    fun `replacement ignores stale events and keeps latest document`() {
+        val first = segmenter.segment("Hello")
+        val second = segmenter.segment("Налаштував доступ")
+        coordinator.speak(first)
+        scope.advanceUntilIdle()
+        val oldSession = provider.sessions.single()
+        oldSession.emit(SpeechEvent.Completed)
+
+        coordinator.speak(second)
+        scope.advanceUntilIdle()
+
+        assertEquals(second, coordinator.state.value.document)
+        assertEquals(SpeechPhase.INITIALIZING, coordinator.state.value.phase)
+    }
+
+    @Test
+    fun `warning and failure update current state`() {
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+        val session = provider.sessions.single()
+
+        session.emit(SpeechEvent.Warning(ProviderWarning.DEGRADED_TO_SINGLE_LOCALE))
+        session.emit(SpeechEvent.Failed(ProviderError(ProviderErrorCode.SYNTHESIS_FAILED)))
+        scope.advanceUntilIdle()
+
+        assertEquals(ProviderWarning.DEGRADED_TO_SINGLE_LOCALE, coordinator.state.value.warning)
+        assertEquals(SpeechPhase.ERROR, coordinator.state.value.phase)
+    }
+
+    @Test
+    fun `close stops current session and closes provider once`() {
+        coordinator.speak(segmenter.segment("Hello"))
+        scope.advanceUntilIdle()
+
+        coordinator.close()
+        coordinator.close()
+
+        assertEquals(1, provider.sessions.single().stopCount)
+        assertEquals(1, provider.closeCount)
+    }
+}
