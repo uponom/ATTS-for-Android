@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 6 — final verification and documentation (next).
+Version 1 implementation complete. Physical-device validation remains manual.
 
 ## Completed work
 
@@ -55,6 +55,16 @@ Milestone 6 — final verification and documentation (next).
   controls, recreation, process restoration, and cleanup.
 - Completed milestone 5 acceptance criteria with 52 passing JVM/Robolectric
   tests.
+- Added explicit pre-Android-12 and Android-12+ backup/device-transfer
+  exclusions and a launcher icon; no user text or future secrets are eligible
+  for backup.
+- Completed the final architecture, lifecycle, dependency, security, logging,
+  permission, and dead-code review.
+- Inspected the built APK: it targets SDK 36 with minSdk 26, exports the
+  `singleTask` share Activity for `ACTION_SEND`/`text/plain`, disables backup,
+  and contains no Internet or other Android platform permission requested by
+  the application.
+- Completed milestone 6 acceptance criteria and all feasible version 1 work.
 
 ## Commands executed
 
@@ -76,34 +86,70 @@ Milestone 6 — final verification and documentation (next).
 - `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 5 (52
   tests).
 - `./gradlew lintDebug assembleDebug` — passed after milestone 5.
+- Final `./gradlew ktlintCheck testDebugUnitTest` — passed (52 tests, zero
+  failures/errors).
+- Final `./gradlew lintDebug assembleDebug` — passed; debug APK created.
+- Final `./gradlew check` — passed.
+- `aapt2 dump xmltree` and `aapt2 dump badging` — confirmed SDK values, backup
+  policy, share target, and no Internet/platform permissions.
+- Import-boundary, logging, secret, credential, signing-file, generated-output,
+  and machine-path `rg`/Git scans — no prohibited matches.
+- `adb devices -l` — passed after starting the daemon; no devices attached.
 
 ## Current failures
 
-None. During milestone 4, Android framework `SpannableString` use in provider
-tests initially ran under JVM Android stubs; moving those tests to the existing
-Robolectric SDK 35 runner fixed the test environment without weakening the
-assertions.
+None. Android lint exits successfully. It reports nine informational
+version-availability warnings because newer SDK/Gradle/Kotlin/AndroidX releases
+appeared after the approved toolchain was pinned: target/compile SDK 36 vs 37,
+Gradle 9.5.0 vs 9.6.1, Compose BOM 2026.06.00 vs 2026.06.01, Core 1.18.0 vs
+1.19.0, Lifecycle 2.10.0 vs 2.11.0 for three artifacts, and Kotlin Compose
+plugin 2.3.21 vs 2.4.10. These are not check failures and are intentionally
+deferred to a dedicated dependency-upgrade milestone.
 
 ## Decisions made
 
 - Use one app module and enforce architecture with package/import boundaries.
 - Support `ru-RU`, `uk-UA`, `en-US`, and `de-DE` with deterministic analysis.
 - Use SDK 36 and JDK 17; run Robolectric Android tests against SDK 35.
-- Use no Android permissions and disable backup.
+- Declare no Android platform/runtime permissions and disable backup.
 - Keep toolchains and all machine paths outside Git.
+- Keep the AndroidX-generated app-signature
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` in the merged manifest because it
+  protects non-exported dynamic receivers on older Android versions. It is not
+  a platform/runtime permission and is never presented to the user.
 
 ## Remaining work
 
-- Complete milestone 6 final verification and documentation.
-- Run device tests if `adb` reports an available device.
+- Run the documented manual checklist on a physical Android device.
+- Consider a separate, compatibility-reviewed dependency/toolchain upgrade
+  before starting the next product release.
 
 ## Blockers
 
-No implementation blocker. No device or emulator was detected during initial
-environment inspection; this will be rechecked during final validation.
+No implementation blocker. Final `adb devices -l` returned an empty device
+list, so actual Share Sheet visibility, audio output, installed voice behavior,
+and engine-specific `LocaleSpan` quality were not verified end to end.
 
 ## Next action
 
-Run the complete verification matrix, inspect the merged manifest/APK and final
-diff, recheck `adb`, finish setup/device-validation documentation, and record
-all final results.
+Install `app/build/outputs/apk/debug/app-debug.apk` on an Android 8.0+ device
+with the four language packs and execute the manual checklist in
+`docs/PRODUCT_SPEC.md`.
+
+## Final verification record
+
+- Date: 2026-08-04 (Europe/Berlin).
+- Automated tests: 52 passed; 0 failed; 0 errors.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, approximately 12 MB.
+- APK SHA-256:
+  `f583200cb39f530b4bd86c5d8e8110b4918f9557a8403a01d94c5a5829b517e1`.
+- Automatically verified: extraction, four-language segmentation, exact UTF-16
+  ranges and reconstruction, chunking, provider/coordinator transitions,
+  `LocaleSpan` rendering, Android TTS adapter behavior, cold/repeated intents,
+  lifecycle retention, process restoration, controls, formatting, lint,
+  compilation, manifest configuration, backup exclusions, and repository
+  hygiene.
+- Device-only verification still required: system Share Sheet discovery,
+  audible pronunciation, stop/replay/rate interaction with a real engine,
+  missing installed language data, long live playback, and comparison of
+  multiple TTS engines.

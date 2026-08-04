@@ -76,11 +76,20 @@ interrupting playback. Process death does not resume old speech.
 
 ## BYOK extension
 
-Future provider modules receive secrets through a narrow configuration boundary
-backed by Android Keystore encryption. Secret and nonsecret settings remain
-separate. Provider modules must redact text and credentials and declare network
-use explicitly. There is no dynamic code loading, generic request builder, or
-developer-owned API key.
+The first cloud provider should be a separate source-level module implementing
+`SpeechProvider`. Its provider-specific synthesizer may return an audio stream
+or file and compose that with an audio-player session; the analysis document,
+coordinator, and UI state do not change.
+
+Future provider settings pass nonsecret configuration directly but store BYOK
+credentials through a narrow secret-store boundary backed by Android Keystore
+encryption. The settings layer retains only an opaque credential reference;
+the provider resolves and decrypts it only when starting a request and does not
+copy it into the provider-neutral model. Secret values and text must never
+enter logs, URLs, exceptions, crash reports, backups, or diagnostic exports.
+Cloud modules must declare Internet use explicitly and document transport and
+retention behavior. There is no dynamic code loading, generic request builder,
+or developer-owned API key.
 
 ## Dependency decisions
 

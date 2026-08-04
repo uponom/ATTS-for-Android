@@ -1,41 +1,151 @@
 # Implementation plan
 
-## Milestone 0: repository, toolchain, and documentation
+This is the living milestone plan for version 1. Milestones are sequential;
+each completed milestone has a local commit on `main`. Current verification
+details and any blockers live in [`PROGRESS.md`](PROGRESS.md).
 
-Initialize Git, install the isolated JDK/SDK, create the wrapper and required
-living documents. Verify tool versions and repository hygiene.
+## Milestone 0: repository, toolchain, and documentation — complete
 
-## Milestone 1: Android scaffold
+**Dependencies:** writable workspace, Git, network access for the isolated
+toolchain download.
 
-Create the Kotlin DSL/Compose application, manifest share target, resources,
-formatting, and empty-state UI. Verify formatting, unit tests, lint, and APK.
+**Work:** initialize `main`, create repository hygiene files, install JDK 17,
+Android SDK 36/build-tools 36.0.0/platform-tools, add Gradle 9.5.0 wrapper, and
+create all required documents.
 
-## Milestone 2: intake and analysis
+**Risks:** incompatible Java/AGP/Gradle versions, machine paths or downloaded
+tools entering Git, accidental secret/signing-file inclusion.
 
-Implement exact share extraction, immutable ranges, four-language deterministic
-analysis, merging, and long-text chunking. Lock behavior with JVM/Robolectric
-tests including Unicode offsets and exact reconstruction.
+**Acceptance:** Git and wrapper work; required SDK packages and documents
+exist; ignore rules cover build output, local SDK paths, IDE state, credentials,
+and signing material.
 
-## Milestone 3: provider and coordination
+**Verification:** `java -version`, `sdkmanager --list_installed`,
+`./gradlew --version`, `git status`, repository secret/path scan.
 
-Implement the minimal provider/session interfaces, fake provider, coordinator
-state machine, stop/replay/rate/replacement behavior, and orchestration tests.
+## Milestone 1: Android scaffold — complete
 
-## Milestone 4: Android TTS
+**Dependencies:** milestone 0 toolchain.
 
-Implement engine lifecycle, locale availability, `LocaleSpan` rendering,
-ordered utterances, callbacks, fallback, and fake-engine/Robolectric tests.
+**Work:** create the single `app` module, Kotlin DSL builds, version catalog,
+Compose theme, resources, `singleTask` Activity, launcher and `ACTION_SEND`
+`text/plain` filters, TTS service query, no-permission manifest, ktlint, and
+baseline test configuration.
 
-## Milestone 5: integration and UI
+**Risks:** manifest export mistakes, version incompatibility, unnecessary
+dependencies or permissions.
 
-Connect Activity intents, retained ViewModel, automatic playback, displayed
-source text, state/error messages, Stop, Replay, and rate slider.
+**Acceptance:** package `com.example.multilingualttsreader`, minSdk 26,
+target/compile SDK 36, Java 17, `allowBackup=false`, visible share target, and a
+buildable debug APK.
 
-## Milestone 6: final verification
+**Verification:** `./gradlew ktlintCheck testDebugUnitTest lintDebug
+assembleDebug`; inspect the source and merged manifests.
 
-Run all checks, review security/lifecycle/dependencies, finish documentation,
-record device limitations, and create the final local commit.
+## Milestone 2: intake and four-language analysis — complete
 
-Every milestone updates `docs/PROGRESS.md`, runs focused tests before broader
-checks, reviews the staged diff, scans for secrets/logging, and commits only
-after its acceptance criteria pass.
+**Dependencies:** milestone 1 module and JVM/Robolectric test setup.
+
+**Work:** implement safe share extraction, immutable domain ranges, identity
+normalization, deterministic `ru-RU`/`uk-UA`/`en-US`/`de-DE` analysis, context
+inheritance, merging, and exact long-text chunking.
+
+**Risks:** UTF-16 offset corruption, punctuation/whitespace loss, Russian and
+Ukrainian ambiguity, surrogate-pair splitting, excessive language switching.
+
+**Acceptance:** segments are contiguous and cover the exact original string;
+chunks concatenate to that string, stay within their limit, and preserve code
+points; tests cover all four languages, mixed text, ambiguity, punctuation,
+emoji, offsets, and boundary strategies.
+
+**Verification:** focused analysis/intake tests followed by `./gradlew
+ktlintCheck testDebugUnitTest lintDebug assembleDebug`.
+
+## Milestone 3: provider boundary and coordination — complete
+
+**Dependencies:** milestone 2 domain document.
+
+**Work:** define the focused provider/session contracts and typed safe errors;
+implement the coordinator, fake provider, automatic start, replacement,
+generation-based stale-event rejection, stop, replay, rate changes, and close.
+
+**Risks:** lifecycle races, non-idempotent stop, stale callbacks mutating a new
+session, provider-specific concepts leaking into the domain.
+
+**Acceptance:** fake-provider tests demonstrate preparation/start/completion,
+all errors including missing `uk-UA`, stop/replay, speaking-rate restart, rapid
+replacement, stale suppression, and resource closure.
+
+**Verification:** focused coordinator/fake tests followed by the standard
+format, unit, lint, and assemble commands.
+
+## Milestone 4: Android TTS provider — complete
+
+**Dependencies:** milestones 2 and 3 plus Android `TextToSpeech`.
+
+**Work:** add a testable engine adapter, lazy initialization, local
+locale/voice preflight, chunk rendering with rebased `LocaleSpan` ranges,
+dominant locale, callback-driven ordering, degraded plain-text fallback, stop,
+and shutdown.
+
+**Risks:** engine-specific span behavior, missing language data, synchronous
+request rejection, stale utterance callbacks, improper shutdown.
+
+**Acceptance:** renderer tests verify exact spans including adjacent Russian
+and Ukrainian; fake-engine tests verify initialization, availability, missing
+voices, ordering, fallback, failure, stop, completion, and stale callbacks.
+
+**Verification:** provider/renderer tests under Robolectric SDK 35, then the
+standard format, unit, lint, and assemble commands.
+
+## Milestone 5: Activity, ViewModel, and UI — complete
+
+**Dependencies:** working coordinator and Android TTS provider.
+
+**Work:** connect `onCreate` and `onNewIntent` through a retained ViewModel;
+show exact text and speech state; add safe messages, Stop, Replay, and a
+0.5x–2.0x rate slider; prevent stale process restoration from auto-replaying.
+
+**Risks:** duplicate speech after recreation, process-death replay, UI/source
+text divergence, active speech leaking past ViewModel cleanup.
+
+**Acceptance:** ViewModel/Robolectric tests cover cold share, direct launch,
+invalid and repeated shares, controls, Activity recreation, process
+restoration, and cleanup; UI and APK compile; backups remain explicitly
+disabled on all supported Android versions.
+
+**Verification:** focused UI/lifecycle tests followed by `./gradlew ktlintCheck
+testDebugUnitTest lintDebug assembleDebug`.
+
+## Milestone 6: final verification — complete
+
+**Dependencies:** all functional milestones complete.
+
+**Work:** run the complete check matrix; inspect the APK and merged manifest;
+review imports, lifecycle, security, dependencies, logging, text preservation,
+dead code, and Git state; recheck `adb`; finish setup and device documentation.
+
+**Risks:** physical-engine behavior cannot be inferred from Robolectric;
+version-availability lint notices can change after the approved toolchain is
+pinned; no connected device means actual audio remains unverified.
+
+**Acceptance:** `ktlintCheck`, 52 unit/Robolectric tests, lint, assemble, and
+`check` pass; APK contains the share target and no Internet/platform runtime
+permissions; security/import scans are clean; device limitations and
+version-only lint notices are recorded; working tree is clean after the final
+local commit.
+
+**Verification:** `./gradlew ktlintCheck`, `./gradlew testDebugUnitTest`,
+`./gradlew lintDebug`, `./gradlew assembleDebug`, `./gradlew check`, `adb
+devices`, AAPT manifest inspection, `rg` security/import scans, `git diff
+--check`, and `git status`.
+
+## Deliberate non-goals and unresolved assumptions
+
+Version 1 excludes cloud/network providers, credentials, accounts, history,
+database, OCR, translation, analytics, accessibility/background services,
+voice selection, pause/resume, dynamic plugins, and generic HTTP builders.
+English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
+is English. Rate is not persisted. Actual multilingual pronunciation and
+silent `LocaleSpan` support remain dependent on the installed Android TTS
+engine and require physical-device validation.

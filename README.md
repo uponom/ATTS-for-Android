@@ -18,6 +18,20 @@ The repository contains a Gradle wrapper; a system Gradle installation is not
 required. Set `JAVA_HOME` and `ANDROID_SDK_ROOT` for your local installation.
 Do not commit `local.properties` or machine-specific SDK paths.
 
+The version 1 build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
+Kotlin/Compose Compiler 2.3.21, Compose BOM 2026.06.00, compile/target SDK 36,
+and minSdk 26. Test-only tooling uses JUnit 4.13.2 and Robolectric 4.16.1 on
+SDK 35.
+
+For a new command-line environment, install the required SDK components and
+point Gradle at the local JDK/SDK without adding a repository file:
+
+```shell
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_SDK_ROOT=/path/to/android-sdk
+```
+
 ## Build and checks
 
 ```shell
@@ -30,6 +44,15 @@ Do not commit `local.properties` or machine-specific SDK paths.
 
 The debug APK is generated under `app/build/outputs/apk/debug/`.
 
+Unit tests include pure JVM analysis/coordinator tests and Robolectric tests for
+Android Intent, `LocaleSpan`, TTS-provider, Activity, and ViewModel behavior.
+No emulator is needed for these checks. With a connected device, install the
+APK using:
+
+```shell
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## Device validation
 
 Install the debug APK on an Android 8.0 or newer device with a TTS engine and
@@ -40,6 +63,11 @@ select Multilingual TTS Reader. The complete manual checklist is in
 Android TTS engines vary in their support for `LocaleSpan`. Automated tests
 verify ranges, orchestration, and error handling, but a physical-device check
 is required to assess pronunciation and actual audio playback.
+
+If a required voice is missing, install the corresponding offline language
+data for the selected TTS engine. If one engine ignores multilingual spans or
+the app reports degraded single-locale mode, try another installed engine;
+support is not uniform across Android TTS implementations.
 
 ## Privacy
 
