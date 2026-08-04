@@ -20,7 +20,7 @@ open class MainActivity : ComponentActivity() {
                 val state = readerViewModel.uiState.collectAsStateWithLifecycle()
                 ReaderScreen(
                     state = state.value,
-                    onStop = readerViewModel::stop,
+                    onStopContinue = readerViewModel::toggleStopContinue,
                     onReplay = readerViewModel::replay,
                     onRateChange = readerViewModel::setRate,
                 )

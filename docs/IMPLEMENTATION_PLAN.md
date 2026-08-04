@@ -140,11 +140,36 @@ local commit.
 devices`, AAPT manifest inspection, `rg` security/import scans, `git diff
 --check`, and `git status`.
 
+## Milestone 7: playback continuation from device feedback — complete
+
+**Dependencies:** version 1 provider/session boundary and Android API 26
+`UtteranceProgressListener.onRangeStart`.
+
+**Work:** add provider-neutral progress ranges and request start offsets; map
+Android chunk-local timing back to source offsets; make rate changes resume at
+the current range; turn Stop into Stop/Continue while keeping Replay as an
+explicit start from offset zero; document timing and language-engine limits.
+
+**Risks:** some TTS engines do not emit range timing, callbacks arrive from
+multiple threads, the current word can be repeated, and invalid offsets must
+never split a UTF-16 surrogate pair.
+
+**Acceptance:** coordinator, chunker, fake-engine, provider, and ViewModel tests
+cover offset preservation, Stop/Continue, rate continuation, Replay reset,
+source-range mapping, chunk fallback, Unicode boundaries, stale events, and
+resource cleanup; all format, 57 unit/Robolectric tests, lint, assemble, and
+check tasks pass.
+
+**Verification:** focused playback tests, then `./gradlew ktlintCheck
+testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`, APK
+manifest inspection, security scans, local commit, and push to `origin/main`.
+
 ## Deliberate non-goals and unresolved assumptions
 
-Version 1 excludes cloud/network providers, credentials, accounts, history,
+Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility/background services,
-voice selection, pause/resume, dynamic plugins, and generic HTTP builders.
+voice selection, native pause/resume, dynamic plugins, and generic HTTP
+builders.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual multilingual pronunciation and
 silent `LocaleSpan` support remain dependent on the installed Android TTS

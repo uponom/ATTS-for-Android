@@ -11,16 +11,22 @@ handle both a cold start and a new share delivered to the existing task.
 1. The app is visible in the Android Share Sheet for `text/plain`.
 2. A valid nonblank `Intent.EXTRA_TEXT` is displayed exactly and spoken
    automatically.
-3. The user can stop, replay, and select a rate from 0.5x to 2.0x.
+3. The user can stop, continue, replay, and select a rate from 0.5x to 2.0x.
 4. Russian, Ukrainian, English, and German may occur in the same sentence.
 5. Direct launch explains that text must be sent with Android Share.
 6. Missing or blank text, unavailable locale data, missing voices, TTS
    initialization errors, and synthesis failures produce concise messages that
    never include the shared text.
 
-Changing the rate while speaking restarts the document from the beginning at
-the selected rate. In other states the new rate applies to the next replay or
-share. A new share stops and replaces the active session.
+Changing the rate while speaking restarts synthesis at the most recent source
+range reported by the provider and uses the selected rate. Stop retains that
+position and changes the same control to Continue. Replay always starts at
+offset zero. A new share stops and replaces the active session.
+
+Android TTS has no native pause/resume API. Version 1.1 implements Continue as
+a new request beginning at the latest `onRangeStart` offset. The current word
+may be repeated. If an engine supplies no timing ranges, playback resumes at
+the beginning of the current chunk.
 
 ## Supported locales
 
@@ -57,7 +63,8 @@ arbitrary HTTP adapters, analytics, and advertisements are out of scope.
 - Verify whitespace, paragraphs, quotes, punctuation, emoji, and word order.
 - Share text longer than the TTS engine input limit and confirm ordered speech.
 - Share again while the Activity exists and while speech is active.
-- Exercise Stop, Replay, and rate changes during and after speech.
+- Exercise Stop/Continue, Replay, and rate changes during and after speech;
+  confirm Continue and rate changes do not restart the complete document.
 - Recreate the Activity through rotation or another configuration change.
 - Kill and restart the process, confirming no automatic stale replay.
 - Remove or disable a required language/voice and verify the error.

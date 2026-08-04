@@ -68,6 +68,22 @@ class SpeechChunkerTest {
         }
     }
 
+    @Test
+    fun `chunks from a source offset preserve the exact remaining suffix`() {
+        val text = "First sentence. Second sentence."
+        val startOffset = text.indexOf("Second")
+        val chunks = chunker.chunk(segmenter.segment(text), 10, startOffset)
+
+        assertEquals(startOffset, chunks.first().sourceRange.start)
+        assertEquals(text.substring(startOffset), concatenate(text, chunks))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `resume offset cannot split a surrogate pair`() {
+        val text = "A🙂B"
+        chunker.chunk(segmenter.segment(text), 10, startOffset = 2)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `rejects nonpositive maximum`() {
         chunker.chunk(segmenter.segment("text"), 0)

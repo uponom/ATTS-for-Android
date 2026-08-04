@@ -1,6 +1,7 @@
 package com.example.multilingualttsreader.speech.provider
 
 import com.example.multilingualttsreader.domain.LocaleTag
+import com.example.multilingualttsreader.domain.SourceRange
 import com.example.multilingualttsreader.domain.SpeechDocument
 import kotlinx.coroutines.flow.Flow
 
@@ -84,9 +85,20 @@ sealed interface ProviderAvailability {
 data class SpeechRequest(
     val document: SpeechDocument,
     val rate: Float,
+    val startOffset: Int = 0,
 ) {
     init {
         require(rate in MIN_RATE..MAX_RATE) { "Speech rate is outside the supported range" }
+        require(startOffset in document.originalText.indices) {
+            "Speech start must be inside the source text"
+        }
+        require(
+            startOffset == 0 ||
+                !(
+                    Character.isHighSurrogate(document.originalText[startOffset - 1]) &&
+                        Character.isLowSurrogate(document.originalText[startOffset])
+                ),
+        ) { "Speech start must not split a Unicode code point" }
     }
 
     companion object {
@@ -98,6 +110,14 @@ data class SpeechRequest(
 
 sealed interface SpeechEvent {
     data object Started : SpeechEvent
+
+    data class Progress(
+        val sourceRange: SourceRange,
+    ) : SpeechEvent {
+        init {
+            require(sourceRange.length > 0) { "Speech progress range must not be empty" }
+        }
+    }
 
     data class Warning(
         val warning: ProviderWarning,

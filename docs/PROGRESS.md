@@ -2,7 +2,8 @@
 
 ## Current milestone
 
-Version 1 implementation complete. Physical-device validation remains manual.
+Version 1.1 playback-continuation milestone complete. Physical-device
+revalidation remains manual.
 
 ## Completed work
 
@@ -65,6 +66,23 @@ Version 1 implementation complete. Physical-device validation remains manual.
   and contains no Internet or other Android platform permission requested by
   the application.
 - Completed milestone 6 acceptance criteria and all feasible version 1 work.
+- Incorporated the first physical-device feedback as version 1.1.
+- Added provider-neutral source progress and resumable request offsets without
+  introducing provider-specific state into the domain model.
+- Mapped Android `onRangeStart` callbacks from chunk-local ranges to exact
+  source offsets, with the current chunk boundary as a fallback for engines
+  that do not report timing.
+- Changed Stop to a Stop/Continue control. Continue starts at the retained
+  source range, Replay remains an explicit restart at offset zero, and a rate
+  change during speech restarts synthesis at the retained range.
+- Added Unicode-safe offset validation, stale progress suppression, and
+  continuation tests at the chunker, coordinator, provider, and ViewModel
+  boundaries.
+- Documented why an on-device language model can improve classification but
+  cannot make an installed TTS engine honor `LocaleSpan`.
+- Bumped the debug application to version code 2 / version name 1.1.
+- Completed milestone 7 acceptance criteria with 57 passing JVM/Robolectric
+  tests and a new debug APK.
 
 ## Commands executed
 
@@ -95,6 +113,14 @@ Version 1 implementation complete. Physical-device validation remains manual.
 - Import-boundary, logging, secret, credential, signing-file, generated-output,
   and machine-path `rg`/Git scans — no prohibited matches.
 - `adb devices -l` — passed after starting the daemon; no devices attached.
+- `./gradlew ktlintFormat` — passed after the version 1.1 changes.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed (57 tests, zero
+  failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed; version 1.1 debug APK created.
+- Final `./gradlew check` — passed after the version 1.1 changes.
+- `aapt2 dump badging` — confirmed version code 2, version name 1.1, minSdk 26,
+  target SDK 36, and no application platform/runtime permission.
+- Final `adb devices -l` — passed outside the sandbox; no devices attached.
 
 ## Current failures
 
@@ -117,39 +143,47 @@ deferred to a dedicated dependency-upgrade milestone.
   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` in the merged manifest because it
   protects non-exported dynamic receivers on older Android versions. It is not
   a platform/runtime permission and is never presented to the user.
+- Represent continuation as a new provider request at a source offset rather
+  than claiming native pause/resume support from Android TTS.
+- Prefer the latest `onRangeStart` source range and accept repetition of the
+  current word; fall back to the current chunk when an engine supplies no
+  timing ranges.
 
 ## Remaining work
 
-- Run the documented manual checklist on a physical Android device.
+- Install version 1.1 and re-run the documented manual checklist on a physical
+  Android device, especially Stop/Continue, rate changes, and English ranges.
 - Consider a separate, compatibility-reviewed dependency/toolchain upgrade
   before starting the next product release.
 
 ## Blockers
 
 No implementation blocker. Final `adb devices -l` returned an empty device
-list, so actual Share Sheet visibility, audio output, installed voice behavior,
-and engine-specific `LocaleSpan` quality were not verified end to end.
+list, so version 1.1 continuation accuracy, actual audio output, installed
+voice behavior, and engine-specific `LocaleSpan` quality were not verified end
+to end by Codex.
 
 ## Next action
 
-Install `app/build/outputs/apk/debug/app-debug.apk` on an Android 8.0+ device
-with the four language packs and execute the manual checklist in
-`docs/PRODUCT_SPEC.md`.
+Install version 1.1 from `app/build/outputs/apk/debug/app-debug.apk` on an
+Android 8.0+ device with the four language packs and execute the manual
+checklist in `docs/PRODUCT_SPEC.md`.
 
 ## Final verification record
 
 - Date: 2026-08-04 (Europe/Berlin).
-- Automated tests: 52 passed; 0 failed; 0 errors.
+- Automated tests: 57 passed; 0 failed; 0 errors.
 - APK: `app/build/outputs/apk/debug/app-debug.apk`, approximately 12 MB.
 - APK SHA-256:
-  `f583200cb39f530b4bd86c5d8e8110b4918f9557a8403a01d94c5a5829b517e1`.
+  `54cc4add7896c25a1ee38372fcb777c2920c3b6c14af6058836e9b31c3b54ac5`.
 - Automatically verified: extraction, four-language segmentation, exact UTF-16
   ranges and reconstruction, chunking, provider/coordinator transitions,
-  `LocaleSpan` rendering, Android TTS adapter behavior, cold/repeated intents,
-  lifecycle retention, process restoration, controls, formatting, lint,
-  compilation, manifest configuration, backup exclusions, and repository
-  hygiene.
+  continuation offsets, progress mapping, Stop/Continue, rate continuation,
+  Replay reset, `LocaleSpan` rendering, Android TTS adapter behavior,
+  cold/repeated intents, lifecycle retention, process restoration, controls,
+  formatting, lint, compilation, manifest configuration, backup exclusions,
+  and repository hygiene.
 - Device-only verification still required: system Share Sheet discovery,
-  audible pronunciation, stop/replay/rate interaction with a real engine,
+  audible pronunciation, continuation/rate accuracy with a real engine,
   missing installed language data, long live playback, and comparison of
   multiple TTS engines.

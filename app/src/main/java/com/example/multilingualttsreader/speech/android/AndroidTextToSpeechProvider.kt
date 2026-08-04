@@ -4,6 +4,7 @@ import android.speech.tts.TextToSpeech
 import com.example.multilingualttsreader.analysis.SpeechChunk
 import com.example.multilingualttsreader.analysis.SpeechChunker
 import com.example.multilingualttsreader.domain.LocaleTag
+import com.example.multilingualttsreader.domain.SourceRange
 import com.example.multilingualttsreader.speech.provider.ProviderAvailability
 import com.example.multilingualttsreader.speech.provider.ProviderCapabilities
 import com.example.multilingualttsreader.speech.provider.ProviderDescriptor
@@ -93,7 +94,12 @@ class AndroidTextToSpeechProvider(
         if (initializedEngine.setSpeechRate(request.rate) != TextToSpeech.SUCCESS) {
             return ProviderStartResult.Failed(ProviderError(ProviderErrorCode.REQUEST_REJECTED))
         }
-        val chunks = chunker.chunk(request.document, initializedEngine.maxSpeechInputLength)
+        val chunks =
+            chunker.chunk(
+                document = request.document,
+                maxLength = initializedEngine.maxSpeechInputLength,
+                startOffset = request.startOffset,
+            )
         val session =
             AndroidTtsSession(
                 id = "android-${nextSessionId++}",
@@ -207,9 +213,30 @@ private class AndroidTtsSession(
     }
 
     override fun onStart(utteranceId: String) {
-        if (!isExpected(utteranceId) || terminal || started) return
-        started = true
-        eventChannel.trySend(SpeechEvent.Started)
+        if (!isExpected(utteranceId) || terminal) return
+        if (!started) {
+            started = true
+            eventChannel.trySend(SpeechEvent.Started)
+        }
+        eventChannel.trySend(SpeechEvent.Progress(chunks[chunkIndex].sourceRange))
+    }
+
+    override fun onRangeStart(
+        utteranceId: String,
+        start: Int,
+        end: Int,
+    ) {
+        if (!isExpected(utteranceId) || terminal) return
+        val chunkRange = chunks[chunkIndex].sourceRange
+        if (start < 0 || end <= start || end > chunkRange.length) return
+        eventChannel.trySend(
+            SpeechEvent.Progress(
+                SourceRange(
+                    start = chunkRange.start + start,
+                    end = chunkRange.start + end,
+                ),
+            ),
+        )
     }
 
     override fun onDone(utteranceId: String) {

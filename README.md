@@ -7,6 +7,12 @@ Version 1 recognizes Russian (`ru-RU`), Ukrainian (`uk-UA`), English (`en-US`),
 and German (`de-DE`) ranges inside the same text while preserving the original
 characters, whitespace, punctuation, and order.
 
+Version 1.1 tracks Android TTS range callbacks. Stop changes to Continue and
+resumes from the current spoken range; changing the rate while speaking also
+continues from that range instead of restarting the document. Engines that do
+not provide range timing fall back to the beginning of the current speech
+chunk.
+
 ## Requirements
 
 - JDK 17
@@ -18,7 +24,7 @@ The repository contains a Gradle wrapper; a system Gradle installation is not
 required. Set `JAVA_HOME` and `ANDROID_SDK_ROOT` for your local installation.
 Do not commit `local.properties` or machine-specific SDK paths.
 
-The version 1 build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
+The version 1.x build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
 Kotlin/Compose Compiler 2.3.21, Compose BOM 2026.06.00, compile/target SDK 36,
 and minSdk 26. Test-only tooling uses JUnit 4.13.2 and Robolectric 4.16.1 on
 SDK 35.
@@ -68,6 +74,13 @@ If a required voice is missing, install the corresponding offline language
 data for the selected TTS engine. If one engine ignores multilingual spans or
 the app reports degraded single-locale mode, try another installed engine;
 support is not uniform across Android TTS implementations.
+
+Language detection and engine pronunciation are separate. The deterministic
+analyzer can misclassify ambiguous words, but an engine may also accept and
+silently ignore `LocaleSpan`, causing correctly detected English text to use
+the chunk's Russian baseline voice. Future detection models can improve the
+first problem; the second requires explicit per-locale speech units, a more
+capable local engine, or a multilingual cloud voice.
 
 ## Privacy
 

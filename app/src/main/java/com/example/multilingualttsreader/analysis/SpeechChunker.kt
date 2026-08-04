@@ -13,10 +13,21 @@ class SpeechChunker {
     fun chunk(
         document: SpeechDocument,
         maxLength: Int,
+        startOffset: Int = 0,
     ): List<SpeechChunk> {
         require(maxLength > 0) { "Maximum chunk length must be positive" }
+        require(startOffset in document.originalText.indices) {
+            "Chunk start must be inside the source text"
+        }
+        require(
+            startOffset == 0 ||
+                !(
+                    Character.isHighSurrogate(document.originalText[startOffset - 1]) &&
+                        Character.isLowSurrogate(document.originalText[startOffset])
+                ),
+        ) { "Chunk start must not split a Unicode code point" }
         val result = mutableListOf<SpeechChunk>()
-        var start = 0
+        var start = startOffset
         while (start < document.originalText.length) {
             val end = chooseEnd(document.originalText, start, maxLength)
             val range = SourceRange(start, end)

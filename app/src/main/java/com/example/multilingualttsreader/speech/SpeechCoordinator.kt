@@ -34,6 +34,7 @@ data class SpeechCoordinatorState(
     val document: SpeechDocument? = null,
     val phase: SpeechPhase = SpeechPhase.NO_TEXT,
     val rate: Float = SpeechRequest.DEFAULT_RATE,
+    val position: Int = 0,
     val warning: ProviderWarning? = null,
     val error: ProviderError? = null,
 )
@@ -51,6 +52,13 @@ class SpeechCoordinator(
     private var closed = false
 
     fun speak(document: SpeechDocument) {
+        start(document, startOffset = 0)
+    }
+
+    private fun start(
+        document: SpeechDocument,
+        startOffset: Int,
+    ) {
         if (closed) {
             mutableState.value =
                 mutableState.value.copy(
@@ -67,12 +75,15 @@ class SpeechCoordinator(
                 document = document,
                 phase = SpeechPhase.INITIALIZING,
                 rate = mutableState.value.rate,
+                position = startOffset,
             )
-        activeJob = scope.launch { startAndCollect(document, currentGeneration) }
+        activeJob = scope.launch { startAndCollect(document, startOffset, currentGeneration) }
     }
 
     fun stop() {
-        if (mutableState.value.document == null) return
+        if (mutableState.value.phase != SpeechPhase.INITIALIZING && mutableState.value.phase != SpeechPhase.SPEAKING) {
+            return
+        }
         generation++
         stopActiveSession()
         mutableState.value =
@@ -83,8 +94,23 @@ class SpeechCoordinator(
             )
     }
 
+    fun continueSpeech() {
+        val state = mutableState.value
+        val document = state.document ?: return
+        if (state.phase != SpeechPhase.STOPPED || state.position !in document.originalText.indices) return
+        start(document, state.position)
+    }
+
+    fun toggleStopContinue() {
+        if (mutableState.value.phase == SpeechPhase.STOPPED) {
+            continueSpeech()
+        } else {
+            stop()
+        }
+    }
+
     fun replay() {
-        mutableState.value.document?.let(::speak)
+        mutableState.value.document?.let { document -> start(document, startOffset = 0) }
     }
 
     fun setRate(rate: Float) {
@@ -92,7 +118,8 @@ class SpeechCoordinator(
         val restart = mutableState.value.phase == SpeechPhase.SPEAKING
         mutableState.value = mutableState.value.copy(rate = normalizedRate)
         if (restart) {
-            mutableState.value.document?.let(::speak)
+            val state = mutableState.value
+            state.document?.let { document -> start(document, state.position) }
         }
     }
 
@@ -106,6 +133,7 @@ class SpeechCoordinator(
 
     private suspend fun startAndCollect(
         document: SpeechDocument,
+        startOffset: Int,
         currentGeneration: Long,
     ) {
         try {
@@ -127,7 +155,7 @@ class SpeechCoordinator(
                 }
             }
 
-            val request = SpeechRequest(document, mutableState.value.rate)
+            val request = SpeechRequest(document, mutableState.value.rate, startOffset)
             when (val result = provider.start(request)) {
                 is ProviderStartResult.Failed -> failIfCurrent(currentGeneration, result.error)
                 is ProviderStartResult.Started -> {
@@ -136,7 +164,7 @@ class SpeechCoordinator(
                         return
                     }
                     activeSession = result.session
-                    collectSession(result.session, currentGeneration)
+                    collectSession(result.session, document, currentGeneration)
                 }
             }
         } catch (cancellation: CancellationException) {
@@ -151,6 +179,7 @@ class SpeechCoordinator(
 
     private suspend fun collectSession(
         session: SpeechSession,
+        document: SpeechDocument,
         currentGeneration: Long,
     ) {
         var terminalEventReceived = false
@@ -164,13 +193,26 @@ class SpeechCoordinator(
                             error = null,
                         )
                 }
+                is SpeechEvent.Progress -> {
+                    if (
+                        event.sourceRange.start in document.originalText.indices &&
+                        event.sourceRange.end <= document.originalText.length &&
+                        isCodePointBoundary(document.originalText, event.sourceRange.start)
+                    ) {
+                        mutableState.value = mutableState.value.copy(position = event.sourceRange.start)
+                    }
+                }
                 is SpeechEvent.Warning -> {
                     mutableState.value = mutableState.value.copy(warning = event.warning)
                 }
                 SpeechEvent.Completed -> {
                     terminalEventReceived = true
                     activeSession = null
-                    mutableState.value = mutableState.value.copy(phase = SpeechPhase.COMPLETED)
+                    mutableState.value =
+                        mutableState.value.copy(
+                            phase = SpeechPhase.COMPLETED,
+                            position = document.originalText.length,
+                        )
                 }
                 SpeechEvent.Stopped -> {
                     terminalEventReceived = true
@@ -220,6 +262,16 @@ class SpeechCoordinator(
         val clamped = rate.coerceIn(SpeechRequest.MIN_RATE, SpeechRequest.MAX_RATE)
         return (clamped * RATE_STEPS_PER_UNIT).roundToInt() / RATE_STEPS_PER_UNIT
     }
+
+    private fun isCodePointBoundary(
+        text: String,
+        offset: Int,
+    ): Boolean =
+        offset == 0 ||
+            !(
+                Character.isHighSurrogate(text[offset - 1]) &&
+                    Character.isLowSurrogate(text[offset])
+            )
 
     private companion object {
         const val RATE_STEPS_PER_UNIT = 10f

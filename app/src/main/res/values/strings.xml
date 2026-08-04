@@ -3,6 +3,7 @@
     <string name="app_name">Multilingual TTS Reader</string>
     <string name="share_explanation">Share text from another app to hear it read aloud.</string>
     <string name="stop">Stop</string>
+    <string name="continue_speech">Continue</string>
     <string name="replay">Replay</string>
     <string name="speech_rate">Speech rate: %1$s×</string>
     <string name="state_no_text">No text</string>

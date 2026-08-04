@@ -16,6 +16,12 @@ data class AndroidTtsVoice(
 interface AndroidTtsProgressListener {
     fun onStart(utteranceId: String)
 
+    fun onRangeStart(
+        utteranceId: String,
+        start: Int,
+        end: Int,
+    )
+
     fun onDone(utteranceId: String)
 
     fun onError(utteranceId: String)
@@ -84,6 +90,13 @@ private class PlatformAndroidTtsEngine(
         textToSpeech.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String) = listener.onStart(utteranceId)
+
+                override fun onRangeStart(
+                    utteranceId: String,
+                    start: Int,
+                    end: Int,
+                    frame: Int,
+                ) = listener.onRangeStart(utteranceId, start, end)
 
                 override fun onDone(utteranceId: String) = listener.onDone(utteranceId)
 

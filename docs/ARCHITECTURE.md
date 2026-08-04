@@ -66,6 +66,28 @@ An engine that silently ignores spans cannot be detected reliably; users must
 install a different engine or language data. Initialization, locale, voice,
 submission, synthesis, and lifecycle failures remain distinct and sanitized.
 
+## Playback position and continuation
+
+`SpeechEvent.Progress` carries provider-neutral source ranges. Android TTS
+maps `UtteranceProgressListener.onRangeStart` offsets from the active chunk
+back to the original document. The coordinator stores only the latest source
+offset: Stop retains it, Continue issues a new `SpeechRequest` at that offset,
+Replay resets it to zero, and an in-progress rate change reissues the request
+at the retained offset.
+
+This is coordinator-level continuation, not a claim that Android TTS supports
+native pause/resume; its `stop()` API discards the active utterance and queue.
+The current range can be repeated. Engines only invoke `onRangeStart` when they
+provide timing information, so `onStart` records the current chunk boundary as
+a deterministic fallback.
+
+Language classification and pronunciation are also separate failure domains.
+The deterministic dictionaries can misclassify ambiguous tokens, which a
+future on-device detector may improve. However, ML cannot make a TTS engine
+honor a correctly rendered `LocaleSpan`. A future provider strategy can speak
+larger locale-homogeneous units with explicit language selection, or use a
+multilingual cloud voice, when span support is poor.
+
 ## Lifecycle and state
 
 One `singleTask` Activity forwards both `onCreate` and `onNewIntent` to a

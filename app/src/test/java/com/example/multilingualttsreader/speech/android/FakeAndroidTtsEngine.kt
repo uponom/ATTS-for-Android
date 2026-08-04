@@ -78,6 +78,14 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         listener?.onStart(utteranceId)
     }
 
+    fun emitRangeStart(
+        start: Int,
+        end: Int,
+        utteranceId: String = spokenItems.last().utteranceId,
+    ) {
+        listener?.onRangeStart(utteranceId, start, end)
+    }
+
     fun emitDone(utteranceId: String = spokenItems.last().utteranceId) {
         listener?.onDone(utteranceId)
     }

@@ -3,6 +3,7 @@ package com.example.multilingualttsreader.speech.android
 import android.speech.tts.TextToSpeech
 import android.text.SpannableString
 import com.example.multilingualttsreader.analysis.DeterministicLanguageSegmenter
+import com.example.multilingualttsreader.domain.SourceRange
 import com.example.multilingualttsreader.domain.SupportedLocales
 import com.example.multilingualttsreader.speech.provider.ProviderAvailability
 import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
@@ -114,15 +115,49 @@ class AndroidTextToSpeechProviderTest {
             factory.engine.emitDone(first.utteranceId)
             assertEquals(2, factory.engine.spokenItems.size)
             val second = factory.engine.spokenItems.last()
+            factory.engine.emitStart(second.utteranceId)
             factory.engine.emitDone(second.utteranceId)
 
             assertEquals(
-                listOf(SpeechEvent.Started, SpeechEvent.Completed),
+                listOf(
+                    SpeechEvent.Started,
+                    SpeechEvent.Progress(SourceRange(0, 14)),
+                    SpeechEvent.Progress(SourceRange(14, request.document.originalText.length)),
+                    SpeechEvent.Completed,
+                ),
                 collectedEvents.await(),
             )
             assertEquals(
                 request.document.originalText,
                 factory.engine.spokenItems.joinToString("") { it.text.toString() },
+            )
+        }
+
+    @Test
+    fun `starts at requested source offset and maps engine progress to source`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+            val document = segmenter.segment("Hello world again")
+            val request = SpeechRequest(document, 1f, startOffset = 6)
+
+            val result = provider.start(request) as ProviderStartResult.Started
+            val collectedEvents = async { result.session.events.toList() }
+            val spoken = factory.engine.spokenItems.single()
+            assertEquals("world again", spoken.text.toString())
+
+            factory.engine.emitStart()
+            factory.engine.emitRangeStart(start = 0, end = 5)
+            factory.engine.emitDone()
+
+            assertEquals(
+                listOf(
+                    SpeechEvent.Started,
+                    SpeechEvent.Progress(SourceRange(6, document.originalText.length)),
+                    SpeechEvent.Progress(SourceRange(6, 11)),
+                    SpeechEvent.Completed,
+                ),
+                collectedEvents.await(),
             )
         }
 

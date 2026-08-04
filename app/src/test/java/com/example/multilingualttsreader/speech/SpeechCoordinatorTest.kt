@@ -1,6 +1,7 @@
 package com.example.multilingualttsreader.speech
 
 import com.example.multilingualttsreader.analysis.DeterministicLanguageSegmenter
+import com.example.multilingualttsreader.domain.SourceRange
 import com.example.multilingualttsreader.domain.SupportedLocales
 import com.example.multilingualttsreader.speech.provider.ProviderAvailability
 import com.example.multilingualttsreader.speech.provider.ProviderError
@@ -37,6 +38,7 @@ class SpeechCoordinatorTest {
         provider.sessions.single().emit(SpeechEvent.Completed)
         scope.advanceUntilIdle()
         assertEquals(SpeechPhase.COMPLETED, coordinator.state.value.phase)
+        assertEquals("Hello world".length, coordinator.state.value.position)
         assertNull(coordinator.state.value.error)
     }
 
@@ -115,13 +117,15 @@ class SpeechCoordinatorTest {
 
         assertEquals(2, provider.requests.size)
         assertEquals(document, provider.requests.last().document)
+        assertEquals(0, provider.requests.last().startOffset)
     }
 
     @Test
-    fun `rate is clamped rounded and restarts active speech`() {
-        coordinator.speak(segmenter.segment("Hello"))
+    fun `rate is clamped rounded and restarts from current range`() {
+        coordinator.speak(segmenter.segment("Hello world"))
         scope.advanceUntilIdle()
         provider.sessions.single().emit(SpeechEvent.Started)
+        provider.sessions.single().emit(SpeechEvent.Progress(SourceRange(6, 11)))
         scope.advanceUntilIdle()
 
         coordinator.setRate(1.56f)
@@ -130,10 +134,34 @@ class SpeechCoordinatorTest {
         assertEquals(1.6f, coordinator.state.value.rate)
         assertEquals(1, provider.sessions.first().stopCount)
         assertEquals(1.6f, provider.requests.last().rate)
+        assertEquals(6, provider.requests.last().startOffset)
 
         coordinator.setRate(9f)
         scope.advanceUntilIdle()
         assertEquals(2f, coordinator.state.value.rate)
+    }
+
+    @Test
+    fun `stop and continue resume from current range while replay resets`() {
+        val document = segmenter.segment("First second third")
+        coordinator.speak(document)
+        scope.advanceUntilIdle()
+        provider.sessions.single().emit(SpeechEvent.Started)
+        provider.sessions.single().emit(SpeechEvent.Progress(SourceRange(6, 12)))
+        scope.advanceUntilIdle()
+
+        coordinator.toggleStopContinue()
+        scope.advanceUntilIdle()
+        assertEquals(SpeechPhase.STOPPED, coordinator.state.value.phase)
+        assertEquals(6, coordinator.state.value.position)
+
+        coordinator.toggleStopContinue()
+        scope.advanceUntilIdle()
+        assertEquals(6, provider.requests.last().startOffset)
+
+        coordinator.replay()
+        scope.advanceUntilIdle()
+        assertEquals(0, provider.requests.last().startOffset)
     }
 
     @Test
@@ -143,6 +171,7 @@ class SpeechCoordinatorTest {
         coordinator.speak(first)
         scope.advanceUntilIdle()
         val oldSession = provider.sessions.single()
+        oldSession.emit(SpeechEvent.Progress(SourceRange(1, 3)))
         oldSession.emit(SpeechEvent.Completed)
 
         coordinator.speak(second)
@@ -150,6 +179,18 @@ class SpeechCoordinatorTest {
 
         assertEquals(second, coordinator.state.value.document)
         assertEquals(SpeechPhase.INITIALIZING, coordinator.state.value.phase)
+        assertEquals(0, coordinator.state.value.position)
+    }
+
+    @Test
+    fun `invalid provider progress cannot create a surrogate split resume offset`() {
+        coordinator.speak(segmenter.segment("A🙂B"))
+        scope.advanceUntilIdle()
+
+        provider.sessions.single().emit(SpeechEvent.Progress(SourceRange(2, 3)))
+        scope.advanceUntilIdle()
+
+        assertEquals(0, coordinator.state.value.position)
     }
 
     @Test

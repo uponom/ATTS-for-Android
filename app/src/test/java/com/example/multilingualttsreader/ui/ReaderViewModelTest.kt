@@ -3,6 +3,7 @@ package com.example.multilingualttsreader.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.example.multilingualttsreader.domain.SourceRange
 import com.example.multilingualttsreader.intake.ShareContract
 import com.example.multilingualttsreader.intake.SharedTextEnvelope
 import com.example.multilingualttsreader.intake.SharedTextError
@@ -130,6 +131,9 @@ class ReaderViewModelTest {
             harness.provider.sessions
                 .single()
                 .emit(SpeechEvent.Started)
+            harness.provider.sessions
+                .single()
+                .emit(SpeechEvent.Progress(SourceRange(2, 5)))
             advanceUntilIdle()
 
             harness.viewModel.setRate(1.56f)
@@ -141,14 +145,36 @@ class ReaderViewModelTest {
                     .rate,
             )
             assertEquals(2, harness.provider.requests.size)
+            assertEquals(
+                2,
+                harness.provider.requests
+                    .last()
+                    .startOffset,
+            )
 
-            harness.viewModel.stop()
+            harness.viewModel.toggleStopContinue()
             advanceUntilIdle()
             assertEquals(SpeechPhase.STOPPED, harness.viewModel.uiState.value.speech.phase)
 
-            harness.viewModel.replay()
+            harness.viewModel.toggleStopContinue()
             advanceUntilIdle()
             assertEquals(3, harness.provider.requests.size)
+            assertEquals(
+                2,
+                harness.provider.requests
+                    .last()
+                    .startOffset,
+            )
+
+            harness.viewModel.replay()
+            advanceUntilIdle()
+            assertEquals(4, harness.provider.requests.size)
+            assertEquals(
+                0,
+                harness.provider.requests
+                    .last()
+                    .startOffset,
+            )
             assertEquals(
                 1.6f,
                 harness.provider.requests

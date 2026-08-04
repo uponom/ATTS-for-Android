@@ -62,7 +62,7 @@ class ReaderViewModel internal constructor(
         }
     }
 
-    fun stop() = coordinator.stop()
+    fun toggleStopContinue() = coordinator.toggleStopContinue()
 
     fun replay() {
         inputError.value = null

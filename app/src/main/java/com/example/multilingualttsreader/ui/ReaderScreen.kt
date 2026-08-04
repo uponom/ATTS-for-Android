@@ -39,7 +39,7 @@ import java.util.Locale
 @Suppress("FunctionName")
 internal fun ReaderScreen(
     state: ReaderUiState,
-    onStop: () -> Unit,
+    onStopContinue: () -> Unit,
     onReplay: () -> Unit,
     onRateChange: (Float) -> Unit,
 ) {
@@ -88,10 +88,21 @@ internal fun ReaderScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 ) {
                     OutlinedButton(
-                        onClick = onStop,
-                        enabled = speech.phase == SpeechPhase.INITIALIZING || speech.phase == SpeechPhase.SPEAKING,
+                        onClick = onStopContinue,
+                        enabled =
+                            speech.phase == SpeechPhase.INITIALIZING ||
+                                speech.phase == SpeechPhase.SPEAKING ||
+                                speech.phase == SpeechPhase.STOPPED,
                     ) {
-                        Text(stringResource(R.string.stop))
+                        Text(
+                            stringResource(
+                                if (speech.phase == SpeechPhase.STOPPED) {
+                                    R.string.continue_speech
+                                } else {
+                                    R.string.stop
+                                },
+                            ),
+                        )
                     }
                     Button(onClick = onReplay) {
                         Text(stringResource(R.string.replay))
