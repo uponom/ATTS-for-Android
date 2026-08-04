@@ -164,12 +164,53 @@ check tasks pass.
 testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`, APK
 manifest inspection, security scans, local commit, and push to `origin/main`.
 
+## Milestone 8: dark defaults, silent emoji, and local ML detection — complete
+
+**Dependencies:** completed version 1.1, bundled ML Kit Language Identification
+`17.0.6`, and the existing deterministic segmenter as an offline fallback.
+
+**Work:** make the Material 3 dark color scheme the unconditional default;
+add provider-neutral `speakEmoji=false` request behavior and replace emoji with
+same-length whitespace only at synthesis rendering time; add an asynchronous
+language-analysis boundary backed by bundled on-device ML Kit; classify
+individual Cyrillic/Latin lexical ranges while restricting results to the four
+supported locales; preserve strong script evidence and deterministic fallback;
+serialize rapid share analysis in the ViewModel; bump the app to version 1.2.
+
+**Dependency decision:** use `com.google.mlkit:language-id:17.0.6` because the
+platform has no comparable language-identification model. The bundled variant
+is chosen over the Google Play Services variant so first use is offline and
+does not wait for a model download. It increases APK size but requires no API
+key, account, backend, or Internet permission. No coroutine Task adapter is
+added; the small bridge uses Kotlin suspension directly.
+
+**Risks:** ML Kit assumes each submitted sample contains one language and does
+not segment a mixed sentence; single words can have low confidence; analysis
+is asynchronous and stale results must not replace a newer share; emoji
+filtering must not change UTF-16 offsets; a TTS engine can still ignore correct
+`LocaleSpan` ranges.
+
+**Acceptance:** exact displayed text and source ranges remain unchanged; common
+emoji, modifiers, flags, keycaps, and ZWJ sequences are absent from submitted
+speech text; punctuation and line breaks remain; dark colors are used
+regardless of system theme; fake-detector tests cover all four languages,
+unsupported/low-confidence predictions, ML failure fallback, repeated tokens,
+and rapid replacement; 69 JVM/Robolectric tests pass; the merged APK has no
+Internet permission; all format, unit, lint, assemble, and check tasks pass.
+
+**Verification:** focused ML/filter/ViewModel tests, then `./gradlew
+ktlintCheck testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew
+check`, AAPT manifest inspection, APK size/hash comparison, dependency and
+security scans, device checklist update, local commit, and push to
+`origin/main`.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility/background services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders.
+builders. Version 1.2 has no settings screen or preference persistence: dark
+theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual multilingual pronunciation and
 silent `LocaleSpan` support remain dependent on the installed Android TTS

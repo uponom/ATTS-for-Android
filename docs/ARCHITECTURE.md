@@ -2,9 +2,10 @@
 
 ## Pipeline
 
-`Intent` -> share adapter -> exact-text validation -> deterministic language
-analysis -> `SpeechDocument` -> `SpeechCoordinator` -> selected provider ->
-session events -> UI state.
+`Intent` -> share adapter -> exact-text validation -> asynchronous hybrid
+language analysis -> `SpeechDocument` -> `SpeechCoordinator` -> selected
+provider -> range-preserving speech filtering/rendering -> session events ->
+UI state.
 
 The single app module uses package boundaries rather than speculative Gradle
 modules. Pure Kotlin domain, analysis, chunking, and coordination code remains
@@ -24,7 +25,7 @@ string reference. Android offsets and `LocaleSpan` use UTF-16 indices, so the
 analyzer and chunker use the same coordinate system and avoid splitting a
 surrogate pair.
 
-## Deterministic language analysis
+## Hybrid language analysis
 
 The scanner separates Cyrillic, Latin, and neutral runs while retaining exact
 ranges. Ukrainian-only letters (`і`, `ї`, `є`, `ґ`) and Russian-only markers
@@ -34,10 +35,20 @@ words inherit the nearest classified run of the same script, preferring the
 left on a tie. Cyrillic without evidence defaults to `ru-RU`; Latin defaults to
 `en-US`.
 
-Neutral whitespace and punctuation inherit the preceding locale, or the next
-locale at the beginning. Adjacent equal-locale ranges are merged. ML Kit is not
-used: it would add model/download behavior without being justified by version
-1 requirements. `LanguageSegmenter` remains replaceable.
+Version 1.2 keeps these rules as the deterministic fallback and adds an
+asynchronous `LanguageAnalyzer`. `MlLanguageAnalyzer` sends individual lexical
+ranges to the replaceable `LanguageDetector`, accepts only `ru`/`uk` for
+Cyrillic and `en`/`de` for Latin, applies a 0.35 confidence threshold, caches
+repeated samples, and uses nearby same-script context only for unresolved short
+tokens. Strong Ukrainian, Russian, and German characters remain authoritative.
+Neutral ranges and merging still preserve complete UTF-16 source coverage.
+
+The production detector wraps [bundled ML Kit Language Identification 17.0.6](https://developers.google.com/ml-kit/language/identification/android).
+The bundled model avoids a first-use model download and works offline. ML Kit
+assumes each submitted string has one language and cannot directly segment a
+mixed sentence, which is why range tokenization remains application-owned. A
+detector exception, unsupported result, or low confidence never blocks speech;
+the existing deterministic document supplies the fallback decision.
 
 ## Provider boundary
 
@@ -60,6 +71,13 @@ rendered as `SpannableString` with rebased `LocaleSpan` ranges. Required locales
 are checked before playback; engine calls are made on the main thread and
 tracked with unique utterance IDs.
 
+`SpeechRequest.speakEmoji` is provider-neutral and defaults to false. Before an
+Android chunk is submitted, `EmojiSpeechFilter` replaces emoji code units,
+variation selectors, modifiers, flags, keycaps, tags, and ZWJ sequence parts
+with spaces. The filtered string has the same UTF-16 length as the displayed
+source, so `LocaleSpan` and progress ranges stay valid. Whitespace-only chunks
+complete without a TTS call; the source `SpeechDocument` is never modified.
+
 If a spanned call is rejected synchronously, the provider retries that chunk
 once as plain text using its dominant locale and publishes a degraded warning.
 An engine that silently ignores spans cannot be detected reliably; users must
@@ -81,20 +99,30 @@ The current range can be repeated. Engines only invoke `onRangeStart` when they
 provide timing information, so `onStart` records the current chunk boundary as
 a deterministic fallback.
 
-Language classification and pronunciation are also separate failure domains.
-The deterministic dictionaries can misclassify ambiguous tokens, which a
-future on-device detector may improve. However, ML cannot make a TTS engine
-honor a correctly rendered `LocaleSpan`. A future provider strategy can speak
-larger locale-homogeneous units with explicit language selection, or use a
+Language classification and pronunciation remain separate failure domains.
+ML can improve classification but cannot make a TTS engine honor a correctly
+rendered `LocaleSpan`. A future provider strategy can speak larger
+locale-homogeneous units with explicit language selection, or use a
 multilingual cloud voice, when span support is poor.
 
 ## Lifecycle and state
 
 One `singleTask` Activity forwards both `onCreate` and `onNewIntent` to a
 retained ViewModel. The coordinator stops the old session before a replacement
-and rejects stale provider events with generation IDs. The ViewModel owns the
-provider and closes it from `onCleared`, allowing configuration changes without
-interrupting playback. Process death does not resume old speech.
+and rejects stale provider events with generation IDs. Language analysis has a
+separate generation and cancellable job, so a late ML result cannot replace a
+newer shared text. The exact newly received text is displayed while analysis is
+pending. The ViewModel owns and closes both analyzer and provider from
+`onCleared`, allowing configuration changes without interrupting playback.
+Process death does not resume old speech.
+
+## Defaults and future settings
+
+`AppDefaults` currently fixes dark theme on and emoji speech off. The platform
+window theme is dark too, avoiding a light launch flash before Compose. No
+storage or settings screen is added. A future settings milestone can replace
+these constants with an immutable settings state without changing language
+analysis or provider contracts.
 
 ## BYOK extension
 
@@ -118,6 +146,15 @@ or developer-owned API key.
 - AndroidX Activity, Lifecycle, and Compose implement the minimal UI and
   retained state without a DI or navigation framework.
 - Kotlin coroutines provide structured provider/session events and `StateFlow`.
+- Bundled ML Kit Language Identification 17.0.6 provides the requested
+  on-device statistical model; Android has no comparable platform model. It
+  increases the debug APK from about 12 MB to about 18 MB but avoids a runtime
+  model download and requires no API key.
+- [ML Kit privacy documentation](https://developers.google.com/ml-kit/terms)
+  says input text and inference output remain on-device,
+  while diagnostic/utilization metrics and identified languages may be
+  collected. The library's transitive `INTERNET` and `ACCESS_NETWORK_STATE`
+  declarations are removed in the app manifest and verified on the final APK.
 - ktlint is build-only formatting enforcement.
 - Robolectric is test-only and covers Android Intent/span behavior without a
   device; pure logic uses ordinary JVM tests.

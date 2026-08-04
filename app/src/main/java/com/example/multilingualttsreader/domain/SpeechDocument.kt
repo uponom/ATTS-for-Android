@@ -18,6 +18,8 @@ enum class DetectionReason {
     NEUTRAL_INHERITED,
     DEFAULT_RUSSIAN,
     DEFAULT_ENGLISH,
+    ML_LANGUAGE_ID,
+    ML_FALLBACK,
 }
 
 data class SpeechSegment(

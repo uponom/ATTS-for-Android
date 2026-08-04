@@ -13,6 +13,12 @@ continues from that range instead of restarting the document. Engines that do
 not provide range timing fall back to the beginning of the current speech
 chunk.
 
+Version 1.2 uses a [bundled on-device ML Kit model](https://developers.google.com/ml-kit/language/identification/android)
+to refine language detection for exact Cyrillic and Latin lexical ranges, with
+the deterministic analyzer as a fallback. The app defaults to a dark theme and
+suppresses emoji from speech without changing the displayed source text or its
+UTF-16 offsets.
+
 ## Requirements
 
 - JDK 17
@@ -26,8 +32,8 @@ Do not commit `local.properties` or machine-specific SDK paths.
 
 The version 1.x build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
 Kotlin/Compose Compiler 2.3.21, Compose BOM 2026.06.00, compile/target SDK 36,
-and minSdk 26. Test-only tooling uses JUnit 4.13.2 and Robolectric 4.16.1 on
-SDK 35.
+minSdk 26, and bundled ML Kit Language Identification 17.0.6. Test-only tooling
+uses JUnit 4.13.2 and Robolectric 4.16.1 on SDK 35.
 
 For a new command-line environment, install the required SDK components and
 point Gradle at the local JDK/SDK without adding a repository file:
@@ -75,16 +81,26 @@ data for the selected TTS engine. If one engine ignores multilingual spans or
 the app reports degraded single-locale mode, try another installed engine;
 support is not uniform across Android TTS implementations.
 
-Language detection and engine pronunciation are separate. The deterministic
-analyzer can misclassify ambiguous words, but an engine may also accept and
-silently ignore `LocaleSpan`, causing correctly detected English text to use
-the chunk's Russian baseline voice. Future detection models can improve the
-first problem; the second requires explicit per-locale speech units, a more
-capable local engine, or a multilingual cloud voice.
+Language detection and engine pronunciation are separate. ML Kit improves
+classification but evaluates one lexical sample at a time and can still return
+low-confidence or ambiguous results; these use deterministic fallback. A TTS
+engine may also accept and silently ignore `LocaleSpan`, causing correctly
+detected English text to use the chunk's Russian baseline voice. That second
+problem requires explicit per-locale speech units, a more capable local engine,
+or a multilingual cloud voice.
+
+Verify that the screen is dark even when the device uses its light system
+theme. Share ordinary emoji, skin-tone modifiers, flags, keycaps, and family
+ZWJ sequences; they must remain visible but must not be spoken. An emoji-only
+share should complete silently.
 
 ## Privacy
 
-Version 1 has no Internet permission, accounts, analytics, crash reporting,
-database, or cloud provider. It does not log shared text. See
+Version 1.2 has no Internet permission, accounts, app analytics, crash
+reporting, database, or cloud provider. It does not log shared text. The
+bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
+that the SDK can collect diagnostic/utilization metrics, including identified
+language; the manifest explicitly removes its transitive Internet and
+network-state permissions to retain this project's zero-network policy. See
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the future BYOK extension
 boundary.

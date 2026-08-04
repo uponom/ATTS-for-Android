@@ -8,6 +8,7 @@
     <string name="speech_rate">Speech rate: %1$s×</string>
     <string name="state_no_text">No text</string>
     <string name="state_initializing">Initializing speech…</string>
+    <string name="state_analyzing">Analyzing languages…</string>
     <string name="state_speaking">Speaking</string>
     <string name="state_completed">Completed</string>
     <string name="state_stopped">Stopped</string>

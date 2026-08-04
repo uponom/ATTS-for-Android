@@ -270,4 +270,17 @@ class AndroidTextToSpeechProviderTest {
             assertTrue((availability as ProviderAvailability.Available).voices.isEmpty())
             assertFalse(availability.supportedLocales.isEmpty())
         }
+
+    @Test
+    fun `emoji only request completes without submitting speech`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            val result =
+                provider.start(SpeechRequest(segmenter.segment("🙂 👨‍👩‍👧‍👦"), 1f)) as ProviderStartResult.Started
+
+            assertEquals(listOf(SpeechEvent.Completed), result.session.events.toList())
+            assertTrue(factory.engine.spokenItems.isEmpty())
+        }
 }

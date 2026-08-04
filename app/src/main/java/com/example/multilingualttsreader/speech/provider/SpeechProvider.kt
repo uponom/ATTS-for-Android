@@ -86,6 +86,7 @@ data class SpeechRequest(
     val document: SpeechDocument,
     val rate: Float,
     val startOffset: Int = 0,
+    val speakEmoji: Boolean = DEFAULT_SPEAK_EMOJI,
 ) {
     init {
         require(rate in MIN_RATE..MAX_RATE) { "Speech rate is outside the supported range" }
@@ -105,6 +106,7 @@ data class SpeechRequest(
         const val MIN_RATE = 0.5f
         const val MAX_RATE = 2.0f
         const val DEFAULT_RATE = 1.0f
+        const val DEFAULT_SPEAK_EMOJI = false
     }
 }
 

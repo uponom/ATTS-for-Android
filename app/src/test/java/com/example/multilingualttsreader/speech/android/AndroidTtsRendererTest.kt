@@ -19,7 +19,7 @@ class AndroidTtsRendererTest {
         val document = DeterministicLanguageSegmenter().segment(text)
         val chunk = SpeechChunker().chunk(document, 100).single()
 
-        val rendered = AndroidTtsRenderer().render(document, chunk)
+        val rendered = AndroidTtsRenderer().render(document, chunk, speakEmoji = false)
 
         assertEquals(text, rendered.plainText)
         assertEquals(text, rendered.spannedText.toString())
@@ -30,5 +30,19 @@ class AndroidTtsRendererTest {
             assertEquals(document.segments[index].range.end, rendered.spannedText.getSpanEnd(span))
             assertEquals(Spanned.SPAN_EXCLUSIVE_EXCLUSIVE, rendered.spannedText.getSpanFlags(span))
         }
+    }
+
+    @Test
+    fun `keeps source offsets while suppressing emoji by default`() {
+        val text = "Hello 🙂 world!"
+        val document = DeterministicLanguageSegmenter().segment(text)
+        val chunk = SpeechChunker().chunk(document, 100).single()
+
+        val silentEmoji = AndroidTtsRenderer().render(document, chunk, speakEmoji = false)
+        val spokenEmoji = AndroidTtsRenderer().render(document, chunk, speakEmoji = true)
+
+        assertEquals("Hello    world!", silentEmoji.plainText)
+        assertEquals(text.length, silentEmoji.plainText.length)
+        assertEquals(text, spokenEmoji.plainText)
     }
 }

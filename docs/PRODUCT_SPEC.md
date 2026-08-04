@@ -17,6 +17,10 @@ handle both a cold start and a new share delivered to the existing task.
 6. Missing or blank text, unavailable locale data, missing voices, TTS
    initialization errors, and synthesis failures produce concise messages that
    never include the shared text.
+7. Version 1.2 uses a dark color scheme regardless of the system theme.
+8. Emoji remain visible in the exact source text but are silent by default.
+9. Bundled on-device ML language identification refines lexical ranges; weak,
+   unsupported, or failed inference uses deterministic fallback.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -40,9 +44,16 @@ the beginning of the current chunk.
 ## Privacy and security
 
 The application is local-only, requests no Internet permission, stores no text
-history, and includes no telemetry or crash-reporting SDK. Shared text is not
-logged. Backups are disabled so a future credential design cannot accidentally
-inherit an unsafe backup policy.
+history, and includes no app-owned telemetry or crash-reporting SDK. Shared
+text is not logged. Backups are disabled so a future credential design cannot
+accidentally inherit an unsafe backup policy.
+
+The bundled ML Kit model processes input text on-device and does not require a
+model download. ML Kit's privacy documentation states that input and output are
+not sent to Google, but the SDK may collect diagnostic/utilization metrics and
+identified languages. The app explicitly removes the dependency's transitive
+Internet and network-state permissions. A future release process must still
+review the current Google Play Data safety disclosure requirements.
 
 Future cloud providers use credentials supplied by the user. They must store
 secrets with Android Keystore-backed encryption and exclude them from logs,
@@ -53,14 +64,22 @@ credentials nor network infrastructure.
 
 Accounts, synchronization, translation, OCR, history, a database, background
 services, Accessibility Service, cloud TTS, voice selection, dynamic plugins,
-arbitrary HTTP adapters, analytics, and advertisements are out of scope.
+arbitrary HTTP adapters, app analytics, advertisements, a settings screen, and
+preference persistence are out of scope. Dark theme and silent emoji are fixed
+defaults until settings are implemented.
 
 ## Manual device checklist
 
 - Confirm the app appears for shared `text/plain` and not unrelated MIME types.
 - Share Russian, Ukrainian, English, and German samples separately.
 - Share Russian/Ukrainian and four-language mixed samples.
+- Put the device in light mode and confirm the app remains dark from launch.
 - Verify whitespace, paragraphs, quotes, punctuation, emoji, and word order.
+- Share smileys, flags, keycaps, skin tones, and family ZWJ sequences; confirm
+  they remain displayed but are not spoken.
+- Share emoji-only text and confirm silent completion without an error.
+- Compare ambiguous English/German and Russian/Ukrainian words against the
+  previous deterministic build; record any unexpected ML classifications.
 - Share text longer than the TTS engine input limit and confirm ordered speech.
 - Share again while the Activity exists and while speech is active.
 - Exercise Stop/Continue, Replay, and rate changes during and after speech;

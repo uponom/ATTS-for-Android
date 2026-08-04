@@ -10,6 +10,7 @@ ktlint-plugin = "14.2.0"
 junit = "4.13.2"
 androidx-test-core = "1.7.0"
 robolectric = "4.16.1"
+mlkit-language-id = "17.0.6"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
@@ -27,6 +28,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-core-ktx = { module = "androidx.test:core-ktx", version.ref = "androidx-test-core" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkit-language-id" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

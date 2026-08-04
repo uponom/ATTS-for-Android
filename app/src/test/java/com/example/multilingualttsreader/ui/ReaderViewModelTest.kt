@@ -3,7 +3,10 @@ package com.example.multilingualttsreader.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.example.multilingualttsreader.analysis.DeterministicLanguageSegmenter
+import com.example.multilingualttsreader.analysis.LanguageAnalyzer
 import com.example.multilingualttsreader.domain.SourceRange
+import com.example.multilingualttsreader.domain.SpeechDocument
 import com.example.multilingualttsreader.intake.ShareContract
 import com.example.multilingualttsreader.intake.SharedTextEnvelope
 import com.example.multilingualttsreader.intake.SharedTextError
@@ -11,6 +14,7 @@ import com.example.multilingualttsreader.intake.SharedTextExtra
 import com.example.multilingualttsreader.speech.FakeSpeechProvider
 import com.example.multilingualttsreader.speech.SpeechPhase
 import com.example.multilingualttsreader.speech.provider.SpeechEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -196,6 +200,37 @@ class ReaderViewModelTest {
             assertEquals(1, harness.provider.closeCount)
         }
 
+    @Test
+    fun `new share replaces pending ML analysis and keeps exact received text visible`() =
+        runTest(dispatcher.scheduler) {
+            val analyzer = ControlledLanguageAnalyzer()
+            val harness = Harness(analyzer)
+
+            harness.viewModel.acceptEnvelope(envelope(SharedTextExtra.Value("First text")))
+            advanceUntilIdle()
+            assertEquals("First text", harness.viewModel.uiState.value.receivedText)
+            assertEquals(true, harness.viewModel.uiState.value.isAnalyzing)
+            assertEquals(0, harness.provider.requests.size)
+
+            harness.viewModel.acceptEnvelope(envelope(SharedTextExtra.Value("Second text")))
+            advanceUntilIdle()
+            analyzer.complete("Second text")
+            advanceUntilIdle()
+
+            assertEquals("Second text", harness.viewModel.uiState.value.receivedText)
+            assertEquals(false, harness.viewModel.uiState.value.isAnalyzing)
+            assertEquals(
+                listOf("Second text"),
+                harness.provider.requests.map { it.document.originalText },
+            )
+
+            analyzer.complete("First text")
+            advanceUntilIdle()
+            assertEquals(1, harness.provider.requests.size)
+            harness.close()
+            assertEquals(1, analyzer.closeCount)
+        }
+
     private fun envelope(extra: SharedTextExtra) =
         SharedTextEnvelope(
             action = ShareContract.ACTION_SEND,
@@ -203,7 +238,9 @@ class ReaderViewModelTest {
             extraText = extra,
         )
 
-    private class Harness {
+    private class Harness(
+        languageAnalyzer: LanguageAnalyzer? = null,
+    ) {
         val provider = FakeSpeechProvider()
         private val store = ViewModelStore()
         val viewModel =
@@ -212,11 +249,32 @@ class ReaderViewModelTest {
                 object : ViewModelProvider.Factory {
                     override fun <T : ViewModel> create(modelClass: Class<T>): T {
                         @Suppress("UNCHECKED_CAST")
-                        return ReaderViewModel(provider) as T
+                        return ReaderViewModel(
+                            provider = provider,
+                            languageAnalyzer =
+                                languageAnalyzer ?: com.example.multilingualttsreader.analysis
+                                    .DeterministicLanguageAnalyzer(),
+                        ) as T
                     }
                 },
             )[ReaderViewModel::class.java]
 
         fun close() = store.clear()
+    }
+
+    private class ControlledLanguageAnalyzer : LanguageAnalyzer {
+        private val segmenter = DeterministicLanguageSegmenter()
+        private val pending = mutableMapOf<String, CompletableDeferred<SpeechDocument>>()
+        var closeCount = 0
+
+        override suspend fun analyze(text: String): SpeechDocument = pending.getOrPut(text) { CompletableDeferred() }.await()
+
+        fun complete(text: String) {
+            pending.getOrPut(text) { CompletableDeferred() }.complete(segmenter.segment(text))
+        }
+
+        override fun close() {
+            closeCount++
+        }
     }
 }

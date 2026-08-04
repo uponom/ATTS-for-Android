@@ -17,6 +17,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.multilingualttsreader.R
+import com.example.multilingualttsreader.config.AppDefaults
 import com.example.multilingualttsreader.intake.SharedTextError
 import com.example.multilingualttsreader.speech.SpeechPhase
 import com.example.multilingualttsreader.speech.provider.ProviderError
@@ -44,7 +47,7 @@ internal fun ReaderScreen(
     onRateChange: (Float) -> Unit,
 ) {
     val speech = state.speech
-    val document = speech.document
+    val displayText = state.receivedText ?: speech.document?.originalText
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier =
@@ -57,11 +60,16 @@ internal fun ReaderScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
             Spacer(Modifier.height(16.dp))
-            if (document == null) {
+            if (displayText == null) {
                 EmptyReaderContent(state.inputError)
             } else {
                 Text(
-                    text = phaseLabel(speech.phase),
+                    text =
+                        if (state.isAnalyzing) {
+                            stringResource(R.string.state_analyzing)
+                        } else {
+                            phaseLabel(speech.phase)
+                        },
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -72,7 +80,7 @@ internal fun ReaderScreen(
                             .weight(1f),
                 ) {
                     Text(
-                        text = document.originalText,
+                        text = displayText,
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         style = MaterialTheme.typography.bodyLarge,
                     )
@@ -82,7 +90,7 @@ internal fun ReaderScreen(
                     providerError = speech.error,
                     warning = speech.warning,
                 )
-                RateControl(speech.rate, onRateChange)
+                RateControl(speech.rate, enabled = !state.isAnalyzing, onRateChange)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
@@ -90,9 +98,12 @@ internal fun ReaderScreen(
                     OutlinedButton(
                         onClick = onStopContinue,
                         enabled =
-                            speech.phase == SpeechPhase.INITIALIZING ||
-                                speech.phase == SpeechPhase.SPEAKING ||
-                                speech.phase == SpeechPhase.STOPPED,
+                            !state.isAnalyzing &&
+                                (
+                                    speech.phase == SpeechPhase.INITIALIZING ||
+                                        speech.phase == SpeechPhase.SPEAKING ||
+                                        speech.phase == SpeechPhase.STOPPED
+                                ),
                     ) {
                         Text(
                             stringResource(
@@ -104,7 +115,10 @@ internal fun ReaderScreen(
                             ),
                         )
                     }
-                    Button(onClick = onReplay) {
+                    Button(
+                        onClick = onReplay,
+                        enabled = !state.isAnalyzing && speech.document != null,
+                    ) {
                         Text(stringResource(R.string.replay))
                     }
                 }
@@ -168,6 +182,7 @@ private fun ReaderMessage(
 @Suppress("FunctionName")
 private fun RateControl(
     rate: Float,
+    enabled: Boolean,
     onRateChange: (Float) -> Unit,
 ) {
     var pendingRate by remember(rate) { mutableFloatStateOf(rate) }
@@ -178,6 +193,7 @@ private fun RateControl(
     )
     Slider(
         value = pendingRate,
+        enabled = enabled,
         onValueChange = { pendingRate = it },
         onValueChangeFinished = { onRateChange(pendingRate) },
         valueRange = SpeechRequest.MIN_RATE..SpeechRequest.MAX_RATE,
@@ -242,6 +258,12 @@ private fun warningLabel(warning: ProviderWarning): String =
 
 @Composable
 @Suppress("FunctionName")
-internal fun MultilingualTtsReaderTheme(content: @Composable () -> Unit) {
-    MaterialTheme(content = content)
+internal fun MultilingualTtsReaderTheme(
+    useDarkTheme: Boolean = AppDefaults.USE_DARK_THEME,
+    content: @Composable () -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = if (useDarkTheme) darkColorScheme() else lightColorScheme(),
+        content = content,
+    )
 }

@@ -6,6 +6,7 @@ import android.text.style.LocaleSpan
 import com.example.multilingualttsreader.analysis.SpeechChunk
 import com.example.multilingualttsreader.domain.LocaleTag
 import com.example.multilingualttsreader.domain.SpeechDocument
+import com.example.multilingualttsreader.speech.EmojiSpeechFilter
 import java.util.Locale
 
 data class RenderedSpeechChunk(
@@ -14,16 +15,20 @@ data class RenderedSpeechChunk(
     val dominantLocale: LocaleTag,
 )
 
-class AndroidTtsRenderer {
+class AndroidTtsRenderer(
+    private val emojiSpeechFilter: EmojiSpeechFilter = EmojiSpeechFilter(),
+) {
     fun render(
         document: SpeechDocument,
         chunk: SpeechChunk,
+        speakEmoji: Boolean,
     ): RenderedSpeechChunk {
-        val plainText =
+        val sourceText =
             document.originalText.substring(
                 chunk.sourceRange.start,
                 chunk.sourceRange.end,
             )
+        val plainText = if (speakEmoji) sourceText else emojiSpeechFilter.filter(sourceText)
         val spannedText = SpannableString(plainText)
         chunk.segments.forEach { segment ->
             spannedText.setSpan(

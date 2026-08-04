@@ -35,6 +35,11 @@ Supported speech locales in version 1 are `ru-RU`, `uk-UA`, `en-US`, and
 `de-DE`. Cyrillic must not be treated as Russian without applying the
 Russian/Ukrainian rules documented in `docs/ARCHITECTURE.md`.
 
+Version 1.2 uses bundled ML Kit Language Identification behind
+`LanguageDetector`. Keep the deterministic fallback, script restrictions,
+confidence threshold, exact UTF-16 ranges, cancellation, and stale-analysis
+suppression when changing this pipeline.
+
 ## Architecture constraints
 
 The core model must not depend on:
@@ -76,6 +81,10 @@ device behavior was verified when no device was present.
 - Update `docs/PROGRESS.md` after each milestone and whenever a blocker changes.
 - Preserve UTF-16 source offsets and verify that document/chunk concatenation
   exactly equals the received string.
+- Emoji filtering must happen only in speech rendering, preserve UTF-16 length,
+  and never change the displayed `SpeechDocument.originalText`.
+- Keep the bundled ML model offline. The final APK must not contain Internet or
+  network-state permissions; verify this after every ML Kit dependency update.
 - Keep complete shared text out of logs, exceptions, diagnostics, and test
   failure messages intended for production.
 - Do not add `INTERNET`, storage, microphone, contacts, or accessibility

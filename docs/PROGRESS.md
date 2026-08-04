@@ -2,8 +2,8 @@
 
 ## Current milestone
 
-Version 1.1 playback-continuation milestone complete. Physical-device
-revalidation remains manual.
+Milestone 8 complete: version 1.2 dark defaults, silent emoji, and bundled local
+ML language identification. Physical-device validation remains manual.
 
 ## Completed work
 
@@ -83,6 +83,25 @@ revalidation remains manual.
 - Bumped the debug application to version code 2 / version name 1.1.
 - Completed milestone 7 acceptance criteria with 57 passing JVM/Robolectric
   tests and a new debug APK.
+- Added fixed version 1.2 defaults for a dark Material 3/window theme and silent
+  emoji; no settings storage or screen was introduced.
+- Added a provider-neutral `speakEmoji` request option and a pure UTF-16
+  length-preserving emoji filter covering common symbols, modifiers, flags,
+  keycaps, variation selectors, tags, and ZWJ sequences.
+- Made emoji-only speech complete silently without submitting blank text to the
+  TTS engine.
+- Added asynchronous language analysis and a replaceable detector boundary.
+- Integrated bundled ML Kit Language Identification 17.0.6 for exact lexical
+  ranges, restricted predictions to `ru`/`uk` and `en`/`de`, cached repeated
+  samples, and retained strong-script and deterministic fallbacks.
+- Added ViewModel analysis generation/cancellation so a stale ML result cannot
+  replace a newer share while displaying the exact new text immediately.
+- Explicitly removed ML Kit's transitive Internet and network-state permissions;
+  AAPT confirms neither permission exists in the final APK.
+- Added ML, defaults, emoji, renderer, provider, and rapid-share tests; 69
+  JVM/Robolectric tests now pass.
+- Bumped the debug application to version code 3 / version name 1.2 and
+  completed milestone 8 acceptance criteria.
 
 ## Commands executed
 
@@ -121,6 +140,19 @@ revalidation remains manual.
 - `aapt2 dump badging` — confirmed version code 2, version name 1.1, minSdk 26,
   target SDK 36, and no application platform/runtime permission.
 - Final `adb devices -l` — passed outside the sandbox; no devices attached.
+- `./gradlew ktlintFormat` — passed for version 1.2.
+- Focused ML analyzer, emoji filter, renderer, provider, and ViewModel tests —
+  passed.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed (69 tests, zero
+  failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed after correcting the dark window
+  theme for minSdk 26; version 1.2 APK created.
+- `./gradlew check assembleDebug` — passed after all milestone 8 changes.
+- `aapt2 dump badging` — confirmed version code 3, version name 1.2, minSdk 26,
+  target SDK 36, and no Internet/network-state/platform runtime permission.
+- ML Kit/core import-boundary, logging, secret, credential, signing-file,
+  generated-output, and machine-path scans — no prohibited matches.
+- Final version 1.2 `adb devices -l` — passed; no devices attached.
 
 ## Current failures
 
@@ -135,7 +167,8 @@ deferred to a dedicated dependency-upgrade milestone.
 ## Decisions made
 
 - Use one app module and enforce architecture with package/import boundaries.
-- Support `ru-RU`, `uk-UA`, `en-US`, and `de-DE` with deterministic analysis.
+- Support `ru-RU`, `uk-UA`, `en-US`, and `de-DE` with hybrid bundled-ML
+  analysis and deterministic fallback.
 - Use SDK 36 and JDK 17; run Robolectric Android tests against SDK 35.
 - Declare no Android platform/runtime permissions and disable backup.
 - Keep toolchains and all machine paths outside Git.
@@ -148,42 +181,52 @@ deferred to a dedicated dependency-upgrade milestone.
 - Prefer the latest `onRangeStart` source range and accept repetition of the
   current word; fall back to the current chunk when an engine supplies no
   timing ranges.
+- Use bundled rather than Play Services ML Kit language identification so the
+  model is immediately available offline; retain deterministic fallback because
+  ML Kit assumes one language per sample and short tokens can be ambiguous.
+- Preserve the zero-network policy by removing ML Kit's transitive network
+  permissions and verifying the packaged APK, while documenting Google's
+  stated diagnostic/utilization metrics behavior.
+- Keep emoji filtering out of `SpeechDocument`; replace only rendered speech
+  code units with spaces so UI text and all progress offsets remain exact.
 
 ## Remaining work
 
-- Install version 1.1 and re-run the documented manual checklist on a physical
-  Android device, especially Stop/Continue, rate changes, and English ranges.
+- Install version 1.2 and run the updated manual checklist on a physical
+  Android device, especially mixed-language pronunciation and emoji silence.
 - Consider a separate, compatibility-reviewed dependency/toolchain upgrade
   before starting the next product release.
 
 ## Blockers
 
-No implementation blocker. Final `adb devices -l` returned an empty device
-list, so version 1.1 continuation accuracy, actual audio output, installed
-voice behavior, and engine-specific `LocaleSpan` quality were not verified end
+No implementation blocker. No device is attached to the build host, so the
+dark launch appearance, real bundled-model classifications, emoji silence,
+actual audio, and engine-specific `LocaleSpan` quality were not verified end
 to end by Codex.
 
 ## Next action
 
-Install version 1.1 from `app/build/outputs/apk/debug/app-debug.apk` on an
-Android 8.0+ device with the four language packs and execute the manual
+Install version 1.2 on the user's Android device and execute the updated manual
 checklist in `docs/PRODUCT_SPEC.md`.
 
 ## Final verification record
 
 - Date: 2026-08-04 (Europe/Berlin).
-- Automated tests: 57 passed; 0 failed; 0 errors.
-- APK: `app/build/outputs/apk/debug/app-debug.apk`, approximately 12 MB.
+- Automated tests: 69 passed; 0 failed; 0 errors.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, approximately 18 MB.
 - APK SHA-256:
-  `54cc4add7896c25a1ee38372fcb777c2920c3b6c14af6058836e9b31c3b54ac5`.
+  `14fff34862dbc8242b2fc64b7f2695d79a496f82381e0f7490fa9902a4ce8695`.
 - Automatically verified: extraction, four-language segmentation, exact UTF-16
-  ranges and reconstruction, chunking, provider/coordinator transitions,
-  continuation offsets, progress mapping, Stop/Continue, rate continuation,
-  Replay reset, `LocaleSpan` rendering, Android TTS adapter behavior,
-  cold/repeated intents, lifecycle retention, process restoration, controls,
-  formatting, lint, compilation, manifest configuration, backup exclusions,
-  and repository hygiene.
+  ranges and reconstruction, bundled-ML decision/fallback behavior, stale
+  analysis suppression, emoji filtering/silent completion, chunking,
+  provider/coordinator transitions, continuation offsets, progress mapping,
+  Stop/Continue, rate continuation, Replay reset, `LocaleSpan` rendering,
+  Android TTS adapter behavior, cold/repeated intents, lifecycle retention,
+  process restoration, controls, formatting, lint, compilation, manifest
+  configuration, network-permission removal, backup exclusions, and repository
+  hygiene.
 - Device-only verification still required: system Share Sheet discovery,
-  audible pronunciation, continuation/rate accuracy with a real engine,
-  missing installed language data, long live playback, and comparison of
-  multiple TTS engines.
+  dark appearance, real ML classification quality, audible emoji silence,
+  pronunciation, continuation/rate accuracy with a real engine, missing
+  installed language data, long live playback, and comparison of multiple TTS
+  engines.

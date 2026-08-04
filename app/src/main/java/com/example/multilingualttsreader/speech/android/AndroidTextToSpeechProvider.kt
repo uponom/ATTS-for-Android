@@ -201,7 +201,7 @@ private class AndroidTtsSession(
     private var terminal = false
     private var degradedWarningSent = false
 
-    fun start(): ProviderError? = submitCurrentChunk()
+    fun start(): ProviderError? = submitNextAudibleChunk()
 
     override fun stop() {
         if (terminal) return
@@ -248,7 +248,7 @@ private class AndroidTtsSession(
             onTerminal(this)
         } else {
             chunkIndex++
-            submitCurrentChunk()?.let(::fail)
+            submitNextAudibleChunk()?.let(::fail)
         }
     }
 
@@ -265,8 +265,16 @@ private class AndroidTtsSession(
         onTerminal(this)
     }
 
-    private fun submitCurrentChunk(): ProviderError? {
-        val rendered = renderer.render(request.document, chunks[chunkIndex])
+    private fun submitNextAudibleChunk(): ProviderError? {
+        var rendered = renderCurrentChunk()
+        while (rendered.plainText.isBlank()) {
+            if (chunkIndex == chunks.lastIndex) {
+                complete()
+                return null
+            }
+            chunkIndex++
+            rendered = renderCurrentChunk()
+        }
         if (engine.setLanguage(Locale.forLanguageTag(rendered.dominantLocale.value)) < TextToSpeech.LANG_AVAILABLE) {
             return ProviderError(
                 ProviderErrorCode.LOCALE_UNAVAILABLE,
@@ -286,6 +294,20 @@ private class AndroidTtsSession(
         } else {
             ProviderError(ProviderErrorCode.REQUEST_REJECTED)
         }
+    }
+
+    private fun renderCurrentChunk(): RenderedSpeechChunk =
+        renderer.render(
+            document = request.document,
+            chunk = chunks[chunkIndex],
+            speakEmoji = request.speakEmoji,
+        )
+
+    private fun complete() {
+        terminal = true
+        eventChannel.trySend(SpeechEvent.Completed)
+        eventChannel.close()
+        onTerminal(this)
     }
 
     private fun fail(error: ProviderError) {
