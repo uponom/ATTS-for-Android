@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-Milestone 4 — Android TextToSpeech provider and renderer (next).
+Milestone 5 — Activity, ViewModel, and minimal Compose UI (next).
 
 ## Completed work
 
@@ -34,6 +34,14 @@ Milestone 4 — Android TextToSpeech provider and renderer (next).
   rate normalization/restart, and lifecycle closure.
 - Added a controllable fake provider and 11 orchestration tests; 30 tests now
   pass in total.
+- Added the platform `TextToSpeech` engine adapter and a fake engine boundary.
+- Added locale and offline-voice preflight for all requested languages,
+  including `uk-UA`.
+- Added exact chunk rendering with source-relative `LocaleSpan` ranges,
+  dominant-locale selection, ordered callback-driven playback, a single
+  plain-text degraded fallback, stop, stale-callback rejection, and shutdown.
+- Completed milestone 4 acceptance criteria with 41 passing JVM/Robolectric
+  tests.
 
 ## Commands executed
 
@@ -48,13 +56,16 @@ Milestone 4 — Android TextToSpeech provider and renderer (next).
 - `./gradlew lintDebug assembleDebug` — passed after milestone 2 changes.
 - `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 3 (30 tests).
 - `./gradlew lintDebug assembleDebug` — passed after milestone 3.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed after milestone 4 (41
+  tests).
+- `./gradlew lintDebug assembleDebug` — passed after milestone 4.
 
 ## Current failures
 
-None. The first ktlint run rejected conventional uppercase Compose function
-names; targeted `@Suppress("FunctionName")` annotations resolved the rule
-without disabling it. An earlier nonexistent `gradle-9.5-bin.zip` URL was also
-corrected to the verified `9.5.0` distribution.
+None. During milestone 4, Android framework `SpannableString` use in provider
+tests initially ran under JVM Android stubs; moving those tests to the existing
+Robolectric SDK 35 runner fixed the test environment without weakening the
+assertions.
 
 ## Decisions made
 
@@ -66,7 +77,7 @@ corrected to the verified `9.5.0` distribution.
 
 ## Remaining work
 
-- Complete milestones 1 through 6.
+- Complete milestones 5 and 6.
 - Run device tests if `adb` reports an available device.
 
 ## Blockers
@@ -76,5 +87,6 @@ environment inspection; this will be rechecked during final validation.
 
 ## Next action
 
-Implement the Android TTS engine adapter, locale/voice preflight, `LocaleSpan`
-renderer, ordered chunks, callbacks, fallback, stop, and shutdown.
+Implement the lifecycle-retained ViewModel, cold-start and `onNewIntent` share
+handling, exact-text display, state/error presentation, Stop, Replay, and rate
+controls.
