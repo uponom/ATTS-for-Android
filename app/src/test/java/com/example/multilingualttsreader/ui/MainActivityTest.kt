@@ -151,7 +151,7 @@ class TestMainActivity : MainActivity() {
         object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
-                return ReaderViewModel(provider) as T
+                return ReaderViewModel(TestSpeechPlaybackClient(provider)) as T
             }
         }
 

@@ -87,6 +87,13 @@ device behavior was verified when no device was present.
   network-state permissions; verify this after every ML Kit dependency update.
 - Keep complete shared text out of logs, exceptions, diagnostics, and test
   failure messages intended for production.
+- Keep the analyzer, coordinator, and active TTS provider owned by
+  `SpeechPlaybackService`; UI and ViewModel code may only bind and send
+  commands. Never place shared text in the playback notification or its action
+  `PendingIntent`s.
+- Retain the `mediaPlayback` foreground-service type and only its two required
+  normal permissions. Do not add `POST_NOTIFICATIONS` or `WAKE_LOCK` without a
+  separately documented and device-verified need.
 - Do not add `INTERNET`, storage, microphone, contacts, or accessibility
   permissions without a documented product requirement.
 - Keep `local.properties`, SDK paths, signing material, credentials, and

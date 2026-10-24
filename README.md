@@ -37,6 +37,14 @@ displayed characters but receive a semantic Android `TtsSpan` containing the
 integer and fractional parts. The installed engine decides the final localized
 wording, for example “point zero three” or a grammatical fractional form.
 
+Version 1.6 moves the complete active speech pipeline into a non-exported
+`mediaPlayback` foreground service. Speech continues when the Activity is
+backgrounded, recreated, removed from Recents, or the screen is turned off.
+The ongoing notification provides Stop/Continue and Replay without showing any
+part of the shared text. A transient audio-focus interruption resumes from the
+last provider-reported range. Process death and force-stop deliberately do not
+restore the text or session.
+
 ## Requirements
 
 - JDK 17
@@ -118,9 +126,15 @@ theme. Share ordinary emoji, skin-tone modifiers, flags, keycaps, and family
 ZWJ sequences; they must remain visible but must not be spoken. An emoji-only
 share should complete silently.
 
+For background validation, share text that lasts at least two minutes, turn
+the screen off for at least one minute, and listen for uninterrupted playback.
+Then use Stop/Continue and Replay from the foreground-service notification.
+Repeat after swiping the Activity from Recents. Force-stop the app separately
+and verify that speech ends and is not restored, which is intentional.
+
 ## Privacy
 
-Version 1.5 has no Internet permission, accounts, app analytics, crash
+Version 1.6 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified
@@ -128,3 +142,10 @@ language; the manifest explicitly removes its transitive Internet and
 network-state permissions to retain this project's zero-network policy. See
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the future BYOK extension
 boundary.
+
+The only added Android platform permissions are the normal
+`FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions
+required for Android 14+ background audio. No notification runtime permission
+or wake lock is requested. Android 13+ can omit the notification from the
+drawer when notification access is unavailable, but the foreground service
+remains visible in the system task manager.

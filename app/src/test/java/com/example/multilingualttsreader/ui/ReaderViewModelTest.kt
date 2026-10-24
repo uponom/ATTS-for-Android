@@ -3,6 +3,7 @@ package com.example.multilingualttsreader.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.example.multilingualttsreader.analysis.DeterministicLanguageAnalyzer
 import com.example.multilingualttsreader.analysis.DeterministicLanguageSegmenter
 import com.example.multilingualttsreader.analysis.LanguageAnalyzer
 import com.example.multilingualttsreader.domain.SourceRange
@@ -242,6 +243,11 @@ class ReaderViewModelTest {
         languageAnalyzer: LanguageAnalyzer? = null,
     ) {
         val provider = FakeSpeechProvider()
+        val client =
+            TestSpeechPlaybackClient(
+                provider = provider,
+                languageAnalyzer = languageAnalyzer ?: DeterministicLanguageAnalyzer(),
+            )
         private val store = ViewModelStore()
         val viewModel =
             ViewModelProvider(
@@ -249,12 +255,7 @@ class ReaderViewModelTest {
                 object : ViewModelProvider.Factory {
                     override fun <T : ViewModel> create(modelClass: Class<T>): T {
                         @Suppress("UNCHECKED_CAST")
-                        return ReaderViewModel(
-                            provider = provider,
-                            languageAnalyzer =
-                                languageAnalyzer ?: com.example.multilingualttsreader.analysis
-                                    .DeterministicLanguageAnalyzer(),
-                        ) as T
+                        return ReaderViewModel(client) as T
                     }
                 },
             )[ReaderViewModel::class.java]

@@ -304,12 +304,67 @@ testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check
 assembleDebug`, `./gradlew connectedDebugAndroidTest`, AAPT/security scans,
 install and exact-share smoke test, listening checklist, commit, and push.
 
+## Milestone 12: foreground speech playback — complete
+
+**Dependencies:** version 1.5 provider-neutral coordinator, resumable source
+offsets, Android TTS provider, and the existing single-task share Activity.
+
+**Work:** move the language analyzer, coordinator, provider, and active speech
+state out of `ReaderViewModel` into a service-owned playback controller; add a
+non-exported `SpeechPlaybackService` with the `mediaPlayback` foreground type;
+promote the service before analysis/synthesis starts; expose only a local bound
+client to the Activity; add a privacy-safe ongoing notification with Stop or
+Continue and Replay actions; retain replacement-generation and exact-text
+semantics; release Android TTS only when the service is destroyed; integrate
+audio focus without adding a background service, wake lock, network access, or
+text persistence; bump the application to version 1.6.
+
+**Platform decision:** use the Android framework `Service`, `AudioManager`, and
+AndroidX Core notification/service compatibility APIs already supplied by the
+existing dependency set. Android 14+ requires both `FOREGROUND_SERVICE` and
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK` manifest permissions and a declared
+`mediaPlayback` type. Neither permission is runtime-granted. Version 1.6 does
+not request `POST_NOTIFICATIONS`: Android permits an FGS to launch without it,
+and the service notice remains visible in the system task manager on Android
+13+ when notification-drawer permission is unavailable.
+
+**Lifecycle contract:** valid share, Replay, or Continue is always routed
+through `startForegroundService()` from the visible Activity or a notification
+action. The service calls `startForeground()` synchronously before asynchronous
+analysis. The ViewModel binds for state and commands but unbinding or Activity
+recreation never closes the controller. Completion and terminal error remove
+the foreground notification and stop the started-service lifetime; process
+death does not restore text or restart speech.
+
+**Risks:** the system can still kill the process under exceptional memory or
+OEM power-management pressure; Android TTS engines differ in their own
+screen-off behavior; a foreground-start path must never begin speech before
+the notification is posted; notification actions must not expose source text;
+service/Activity races must not duplicate a share or lose the latest state.
+
+**Acceptance:** speech ownership is service-only; Activity recreation,
+backgrounding, and screen-off do not close the provider or stop an active
+session; a replacement share still cancels stale analysis/session callbacks;
+Stop/Continue, Replay, and rate continuation retain exact source positions;
+the notification contains no shared text; the merged manifest contains only
+the two required FGS permissions and no Internet/network-state permission;
+focused controller/service/ViewModel regressions, all JVM/Robolectric tests,
+format, lint, build, check, connected tests, install/share smoke, and a timed
+screen-off playback test pass where the device environment permits.
+
+**Verification:** focused playback-controller and service tests,
+`./gradlew ktlintCheck testDebugUnitTest`, `./gradlew lintDebug assembleDebug`,
+`./gradlew check assembleDebug`, `adb devices`,
+`./gradlew connectedDebugAndroidTest`, AAPT permission/service inspection,
+install/share/screen-off smoke testing, security scans, documentation review,
+local commit, and push to `origin/main`.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
-database, OCR, translation, analytics, accessibility/background services,
+database, OCR, translation, analytics, accessibility services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.5 has no settings screen or preference persistence: dark
+builders. Version 1.6 has no settings screen or preference persistence: dark
 theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual voice quality, residual boundary

@@ -2,11 +2,11 @@
 
 ## Current milestone
 
-Milestone 11 complete: version 1.5 gives long dashes a deterministic 300 ms
-pause and supplies semantic decimal metadata for comma/point forms. The exact
-`PlayStation 5 — 5,03 ГБ` share is installed and launched on the connected
-Android 12 phone; audible decimal wording and pause quality remain listening
-checks because the installed engine produces the final audio.
+Milestone 12 complete: version 1.6 owns active speech in a non-exported
+`mediaPlayback` foreground service. The final Android 12 device run kept the
+same process and a truly started foreground service (`startRequested=true`)
+through more than one minute of screen-off `Dozing`; connected tests and every
+repository-local check pass.
 
 ## Completed work
 
@@ -153,6 +153,29 @@ checks because the installed engine produces the final audio.
 - Bumped the application to version code 6 / version name 1.5 and completed
   milestone 11 acceptance criteria with 79 JVM/Robolectric tests and two device
   tests passing.
+- Recorded milestone 12 architecture, lifecycle, permission, risk, acceptance,
+  and device-verification decisions before application code changed.
+- Moved language analysis, `SpeechCoordinator`, provider, and active state from
+  `ReaderViewModel` into a service-owned `SpeechPlaybackController`.
+- Added a non-exported started-and-bound `SpeechPlaybackService` with
+  `mediaPlayback` type, `START_NOT_STICKY`, synchronous foreground promotion,
+  and one service-scoped resource teardown path.
+- Replaced ViewModel ownership with a local bound client. Activity recreation
+  and ViewModel clearing now unbind UI without closing active Android TTS.
+- Added a privacy-safe ongoing notification with Stop/Continue and Replay;
+  neither notification content nor action `PendingIntent`s include source text.
+- Added Android audio-focus ownership, safe focus-denial UI state, transient
+  loss continuation from the retained source offset, and terminal focus release.
+- Avoided `POST_NOTIFICATIONS` by updating the active notification through the
+  foreground-service API rather than ordinary notification posting.
+- Added five service regressions covering foreground start/privacy, retained
+  offsets, notification controls, transient focus changes, denied focus, and
+  service-owned provider teardown. The full JVM/Robolectric suite now has 84
+  passing tests.
+- Bumped the application to version code 7 / version name 1.6. AAPT confirms
+  only the two required foreground-service platform permissions and no Internet,
+  network-state, notification, wake-lock, storage, microphone, or other runtime
+  permission.
 
 ## Commands executed
 
@@ -249,16 +272,47 @@ checks because the installed engine produces the final audio.
 - `adb install -r` installed version 1.5; exact `ACTION_SEND` cold-start for
   `PlayStation 5 — 5,03 ГБ` launched in 981 ms and app-scoped error logcat was
   empty.
+- Focused `SpeechPlaybackServiceTest` — passed (5 tests) after fixing a
+  foreground-start/initial-state ordering race exposed by the first assertion.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.6 (84 tests,
+  zero failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed for version 1.6; lint reports
+  zero errors and eleven informational version warnings.
+- `./gradlew check assembleDebug` — passed after all feasible milestone 12 code
+  and documentation changes.
+- AAPT manifest/APK inspection confirmed version code 7 / name 1.6, minSdk 26,
+  target SDK 36, non-exported `mediaPlayback` service, required FGS permissions,
+  and no Internet/network-state/notification/wake-lock permission.
+- `adb devices -l` found M2002J9G / Android 12.
+- `./gradlew connectedDebugAndroidTest` did not run tests because MIUI rejected
+  installation of the test APK with `INSTALL_FAILED_USER_RESTRICTED`.
+- Two direct `adb install -r app-debug.apk` attempts were also rejected with
+  `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`.
+- After the phone was unlocked, `adb install -r` succeeded and
+  `./gradlew connectedDebugAndroidTest` passed both bundled-model tests on
+  M2002J9G / Android 12. The connected suite passed again after the final
+  foreground-lifetime fix.
+- A 4,720-character mixed-language cold share launched in 911 ms on version
+  1.6. The first dumpsys review exposed `isForeground=true` but
+  `startRequested=false`, proving an intermediate-state `stopSelf()` race.
+- Added a failing `isStoppedBySelf` regression, then kept the foreground-start
+  guard until analysis/error/coordinator activation. The focused service test,
+  all 84 JVM/Robolectric tests, lint, build, and check passed afterward.
+- Reinstalled the corrected APK and repeated the long share. Before screen-off,
+  dumpsys showed `isForeground=true`, `startRequested=true`, notification ID
+  1001 and two controls. After 1 minute 38 seconds it showed the same PID and
+  started foreground service while power state was `mWakefulness=Dozing`.
+- App-scoped error logcat for the long foreground run was empty. Android 12's
+  activity-manager CLI has no command for removing one task from Recents, so
+  that UI gesture and audible continuity remain explicit human checks rather
+  than being misrepresented as automated.
 
 ## Current failures
 
-None. Android lint exits successfully. It reports nine informational
-version-availability warnings because newer SDK/Gradle/Kotlin/AndroidX releases
-appeared after the approved toolchain was pinned: target/compile SDK 36 vs 37,
-Gradle 9.5.0 vs 9.6.1, Compose BOM 2026.06.00 vs 2026.06.01, Core 1.18.0 vs
-1.19.0, Lifecycle 2.10.0 vs 2.11.0 for three artifacts, and Kotlin Compose
-plugin 2.3.21 vs 2.4.10. These are not check failures and are intentionally
-deferred to a dedicated dependency-upgrade milestone.
+None. All repository-local and connected automated checks pass. Android lint
+exits successfully with zero errors and eleven informational dependency/toolchain
+availability warnings; these are intentionally deferred to a dedicated
+compatibility-reviewed upgrade.
 
 ## Decisions made
 
@@ -266,7 +320,10 @@ deferred to a dedicated dependency-upgrade milestone.
 - Support `ru-RU`, `uk-UA`, `en-US`, and `de-DE` with hybrid bundled-ML
   analysis and deterministic fallback.
 - Use SDK 36 and JDK 17; run Robolectric Android tests against SDK 35.
-- Declare no Android platform/runtime permissions and disable backup.
+- Declare only Android's normal `FOREGROUND_SERVICE` and
+  `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions; retain no runtime-granted,
+  network, wake-lock, storage, microphone, or accessibility permissions and
+  keep backup disabled.
 - Keep toolchains and all machine paths outside Git.
 - Keep the AndroidX-generated app-signature
   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` in the merged manifest because it
@@ -307,6 +364,19 @@ deferred to a dedicated dependency-upgrade milestone.
 - Use a fixed 300 ms platform silent utterance for em/en dashes. This guarantees
   a minimum boundary pause while keeping the dash's source range and avoiding
   speech-text reconstruction.
+- Make the foreground service the only owner of analysis, coordination, and
+  Android TTS. A local binder exposes state, while ViewModel clearing only
+  disconnects the UI client.
+- Use the Android `mediaPlayback` service type and immediate foreground
+  promotion before analysis. Keep `START_NOT_STICKY` and no persisted text so
+  process death never replays an old share.
+- Keep the notification generic and update it by repeating `startForeground`
+  with the same ID. This satisfies lint and foreground-service behavior without
+  requesting `POST_NOTIFICATIONS`; Android 13+ still exposes a denied-notification
+  FGS in its task manager.
+- Do not add `WAKE_LOCK` pre-emptively. Foreground process importance plus the
+  Android TTS audio path is the minimal design; reconsider only if the unlocked
+  physical-device screen-off test still demonstrates interruption.
 
 ## Remaining work
 
@@ -315,6 +385,8 @@ deferred to a dedicated dependency-upgrade milestone.
   verbalizes the decimal separator/fraction.
 - Continue the broader manual checklist for missing voices, other engines, and
   very long live playback where useful.
+- Listen through a long screen-off run and manually swipe the Activity from
+  Recents; confirm audible continuity and notification Stop/Continue/Replay.
 - For a genuinely consistent timbre across all languages, implement the first
   BYOK cloud provider using one multilingual voice rather than heuristically
   matching unrelated Android locale voices.
@@ -323,17 +395,29 @@ deferred to a dedicated dependency-upgrade milestone.
 
 ## Blockers
 
-No implementation blocker. A device is attached and real bundled-model
-classification passed. ADB cannot judge actual pronunciation, transition
-prosody, or audible emoji silence; those remain human listening checks.
+None. MIUI's temporary USB-install restriction was resolved by unlocking the
+phone. ADB cannot judge audible continuity or perform the unavailable single-task
+Recents gesture; those remain manual listening/UI checks, not blockers to the
+verified service lifecycle.
 
 ## Next action
 
-Have the user listen to the already installed and opened version 1.5. If the
-engine ignores `TtsSpan.DecimalBuilder`, add a documented locale-aware spoken
-fallback at rendering time; otherwise retain the platform semantic form.
+Commit milestone 12, push `main`, and have the user perform the short audible
+screen-off/Recents/notification checklist on the installed version 1.6.
 
 ## Final verification record
+
+Version 1.6 final record, 2026-10-24 (Europe/Berlin): 84 JVM/Robolectric tests,
+two connected Android 12 tests, ktlint, Android lint, debug build, and Gradle
+`check` pass. The APK is 18,150,920 bytes with SHA-256
+`d1460cbaf5d1af46d99eeaf95377bf1697bd5c2a452c685b7eeb69066a26d37d`.
+AAPT confirms the non-exported `mediaPlayback` service and only the required FGS
+platform permissions. The real-device screen-off run retained the same process,
+`isForeground=true`, and `startRequested=true` for more than one minute in
+`Dozing`, with empty app-scoped error logcat. Human listening remains required
+for audible continuity, pronunciation, and notification/Recents interaction.
+
+Previous version 1.5 record:
 
 - Date: 2026-08-04 (Europe/Berlin).
 - Automated JVM/Robolectric tests: 79 passed; 0 failed; 0 errors.

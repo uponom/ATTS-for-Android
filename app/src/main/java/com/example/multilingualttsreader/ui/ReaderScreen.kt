@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.example.multilingualttsreader.R
 import com.example.multilingualttsreader.config.AppDefaults
 import com.example.multilingualttsreader.intake.SharedTextError
+import com.example.multilingualttsreader.playback.PlaybackError
 import com.example.multilingualttsreader.speech.SpeechPhase
 import com.example.multilingualttsreader.speech.provider.ProviderError
 import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
@@ -87,6 +88,7 @@ internal fun ReaderScreen(
                 }
                 ReaderMessage(
                     inputError = state.inputError,
+                    playbackError = state.playbackError,
                     providerError = speech.error,
                     warning = speech.warning,
                 )
@@ -153,12 +155,14 @@ private fun EmptyReaderContent(inputError: SharedTextError?) {
 @Suppress("FunctionName")
 private fun ReaderMessage(
     inputError: SharedTextError?,
+    playbackError: PlaybackError?,
     providerError: ProviderError?,
     warning: ProviderWarning?,
 ) {
     val message =
         when {
             inputError != null -> inputErrorLabel(inputError)
+            playbackError != null -> playbackErrorLabel(playbackError)
             providerError != null -> providerErrorLabel(providerError)
             warning != null -> warningLabel(warning)
             else -> null
@@ -168,7 +172,7 @@ private fun ReaderMessage(
             text = it,
             modifier = Modifier.padding(top = 12.dp),
             color =
-                if (inputError != null || providerError != null) {
+                if (inputError != null || playbackError != null || providerError != null) {
                     MaterialTheme.colorScheme.error
                 } else {
                     MaterialTheme.colorScheme.secondary
@@ -177,6 +181,15 @@ private fun ReaderMessage(
         )
     }
 }
+
+@Composable
+private fun playbackErrorLabel(error: PlaybackError): String =
+    stringResource(
+        when (error) {
+            PlaybackError.AUDIO_FOCUS_UNAVAILABLE -> R.string.error_audio_focus_unavailable
+            PlaybackError.FOREGROUND_SERVICE_UNAVAILABLE -> R.string.error_foreground_service_unavailable
+        },
+    )
 
 @Composable
 @Suppress("FunctionName")

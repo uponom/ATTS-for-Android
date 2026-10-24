@@ -150,14 +150,44 @@ cross-language prosody without per-range playback boundaries.
 
 ## Lifecycle and state
 
-One `singleTask` Activity forwards both `onCreate` and `onNewIntent` to a
-retained ViewModel. The coordinator stops the old session before a replacement
-and rejects stale provider events with generation IDs. Language analysis has a
-separate generation and cancellable job, so a late ML result cannot replace a
-newer shared text. The exact newly received text is displayed while analysis is
-pending. The ViewModel owns and closes both analyzer and provider from
-`onCleared`, allowing configuration changes without interrupting playback.
-Process death does not resume old speech.
+Version 1.6 gives a non-exported `SpeechPlaybackService` sole ownership of the
+language analyzer, coordinator, Android TTS provider, and active state. It is a
+started-and-bound foreground service of type `mediaPlayback`: started state
+protects active speech when no Activity is visible, while a local binder lets
+the ViewModel observe state without copying playback ownership into the UI.
+
+One `singleTask` Activity forwards both `onCreate` and `onNewIntent` to its
+ViewModel. Valid shares, Replay, and Continue go through explicit service
+commands. The service posts a privacy-safe notification and promotes itself
+before running asynchronous analysis or TTS. The ViewModel binds and unbinds
+with its own lifetime; `onCleared` disconnects the client but does not close the
+service runtime. Activity recreation therefore cannot stop or duplicate speech.
+
+The coordinator still stops the old session before replacement and rejects
+stale provider events with generation IDs. Language analysis has a separate
+generation and cancellable job, so a late ML result cannot replace a newer
+share. The exact newly received text is displayed while analysis is pending.
+When playback completes or fails, the service leaves the foreground and drops
+its started lifetime; it remains bound only while UI exists. `onDestroy` is the
+single place that closes the analyzer, coordinator, and Android TTS provider.
+Process death or force-stop does not persist text or resume old speech.
+
+Android 14+ requires `FOREGROUND_SERVICE`,
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and the manifest service type
+`mediaPlayback`. These are normal permissions. No wake lock is held: the first
+implementation relies on foreground process importance and the TTS engine's
+audio path, then verifies real screen-off behavior before considering a more
+power-intensive permission. No shared text appears in the notification,
+PendingIntent extras, logs, exceptions, saved state, or persistent storage.
+
+The service requests audio focus with media usage and speech content before a
+new share, Replay, or Continue. User Stop abandons focus. A transient loss stops
+the current Android TTS queue and a later gain reissues the request from the
+last provider-reported source range; permanent loss leaves playback stopped.
+A denied request becomes a sanitized playback error and never starts synthesis.
+The service notification is updated by repeating `startForeground()` with the
+same ID, not by ordinary notification posting, so version 1.6 does not need the
+Android 13 `POST_NOTIFICATIONS` runtime permission.
 
 ## Defaults and future settings
 

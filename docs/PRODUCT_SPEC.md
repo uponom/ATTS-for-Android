@@ -28,6 +28,10 @@ handle both a cold start and a new share delivered to the existing task.
     context and prequeues locale units to reduce app-introduced boundary delay.
 12. Version 1.5 assigns a 300 ms semantic pause to long dashes and marks decimal
     numbers for locale-aware synthesis without changing their source text.
+13. Version 1.6 continues active speech when the Activity is backgrounded or
+    the screen is turned off by running the current session in a visible
+    `mediaPlayback` foreground service. The notification contains controls but
+    never includes the shared text.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -55,6 +59,13 @@ history, and includes no app-owned telemetry or crash-reporting SDK. Shared
 text is not logged. Backups are disabled so a future credential design cannot
 accidentally inherit an unsafe backup policy.
 
+Version 1.6 declares only the normal foreground-service permissions required
+by Android for `mediaPlayback`. It does not request microphone, storage,
+contacts, accessibility, wake-lock, or notification runtime access. On Android
+13+, a denied or unavailable notification permission can hide the service
+notification from the drawer, but Android still exposes the foreground service
+in the system task manager.
+
 The bundled ML Kit model processes input text on-device and does not require a
 model download. ML Kit's privacy documentation states that input and output are
 not sent to Google, but the SDK may collect diagnostic/utilization metrics and
@@ -69,8 +80,8 @@ credentials nor network infrastructure.
 
 ## Non-goals
 
-Accounts, synchronization, translation, OCR, history, a database, background
-services, Accessibility Service, cloud TTS, voice selection, dynamic plugins,
+Accounts, synchronization, translation, OCR, history, a database, Accessibility
+Service, cloud TTS, voice selection, dynamic plugins,
 arbitrary HTTP adapters, app analytics, advertisements, a settings screen, and
 preference persistence are out of scope. Dark theme and silent emoji are fixed
 defaults until settings are implemented.
@@ -98,6 +109,15 @@ defaults until settings are implemented.
 - Compare ambiguous English/German and Russian/Ukrainian words against the
   previous deterministic build; record any unexpected ML classifications.
 - Share text longer than the TTS engine input limit and confirm ordered speech.
+- Share a text long enough to play for at least two minutes, turn the screen
+  off, wait at least one minute, and confirm speech continues uninterrupted.
+- While the screen is off, use the notification action to Stop; then Continue
+  and verify playback resumes from the retained source range.
+- Background and reopen the Activity during speech; verify the displayed state
+  reconnects without replaying the share or restarting from the beginning.
+- Swipe the Activity task away while speech is active and confirm foreground
+  playback continues; then stop it from the notification.
+- Force-stop the app and confirm speech stops and is not restored automatically.
 - Share again while the Activity exists and while speech is active.
 - Exercise Stop/Continue, Replay, and rate changes during and after speech;
   confirm Continue and rate changes do not restart the complete document.
