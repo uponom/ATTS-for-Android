@@ -254,6 +254,32 @@ class MlLanguageAnalyzer(
                 } else {
                     null
                 }
+            val localContextScores = mutableMapOf<Int, CyrillicLanguageScores>()
+            if (sentenceDetectorAvailable) {
+                softBoundaryGroups(text, tokens, tokenIndices)
+                    .filter { it.size > 1 && it.size < tokenIndices.size }
+                    .forEach { group ->
+                        if (!sentenceDetectorAvailable) return@forEach
+                        val sample =
+                            group.joinToString(" ") { index ->
+                                text.substring(tokens[index].range.start, tokens[index].range.end)
+                            }
+                        val scores =
+                            try {
+                                detect(sample, ScriptGroup.CYRILLIC, predictionCache)
+                                    ?.scores
+                                    ?.toCyrillicScores()
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (_: Exception) {
+                                sentenceDetectorAvailable = false
+                                null
+                            }
+                        if (scores != null) {
+                            group.forEach { index -> localContextScores[index] = scores }
+                        }
+                    }
+            }
 
             val evidence =
                 tokenIndices.mapIndexed { position, tokenIndex ->
@@ -262,6 +288,7 @@ class MlLanguageAnalyzer(
                     val previousTokenIndex = tokenIndices.getOrNull(position - 1)
                     CyrillicTokenEvidence(
                         scores = tokenScores(token, deterministic),
+                        localContextScores = localContextScores[tokenIndex],
                         forcedLocale = forcedCyrillicLocale(token.decision),
                         softBoundaryBefore =
                             previousTokenIndex != null &&
@@ -298,6 +325,28 @@ class MlLanguageAnalyzer(
                 if (current.isNotEmpty()) result += current
                 current = mutableListOf()
             }
+        }
+        if (current.isNotEmpty()) result += current
+        return result
+    }
+
+    private fun softBoundaryGroups(
+        text: String,
+        tokens: List<Token>,
+        tokenIndices: List<Int>,
+    ): List<List<Int>> {
+        val result = mutableListOf<List<Int>>()
+        var current = mutableListOf<Int>()
+        tokenIndices.forEach { tokenIndex ->
+            val previousTokenIndex = current.lastOrNull()
+            if (
+                previousTokenIndex != null &&
+                hasSoftBoundary(text, tokens[previousTokenIndex], tokens[tokenIndex])
+            ) {
+                result += current
+                current = mutableListOf()
+            }
+            current += tokenIndex
         }
         if (current.isNotEmpty()) result += current
         return result

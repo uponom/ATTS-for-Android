@@ -196,6 +196,32 @@ class MlLanguageAnalyzerTest {
         }
 
     @Test
+    fun `uses quote phrase evidence when isolated token predictions are wrong`() =
+        runTest {
+            val source = "Это фраза: «перша мова»; потом текст"
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "это" to predictions("ru", 0.95f),
+                            "фраза" to predictions("ru", 0.9f),
+                            "перша" to predictions("ru", 0.62f),
+                            "мова" to predictions("ru", 0.64f),
+                            "потом" to predictions("ru", 0.92f),
+                            "текст" to predictions("ru", 0.9f),
+                            "перша мова" to predictions("uk", 0.9f),
+                            sourceCyrillic(source) to predictions("ru", 0.94f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
+            assertTrue("перша мова" in detector.calls)
+            assertEquals(source, document.originalText)
+        }
+
+    @Test
     fun `suppresses a two word Ukrainian ML island in a Russian sentence`() =
         runTest {
             val source = "Мы открыли проект и проверили готовую сборку"

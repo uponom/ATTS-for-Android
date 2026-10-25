@@ -3,10 +3,10 @@
 ## Current milestone
 
 Milestone 13 complete: version 1.7 replaces isolated Russian/Ukrainian switch
-smoothing with sentence-aware sequence decoding. All 91 JVM/Robolectric tests,
-formatting, lint, debug build, Gradle `check`, APK permission inspection, and
-security scans pass. Connected-device tests were deliberately not run at the
-user's request and remain the next listening milestone.
+smoothing with sentence-aware sequence decoding and local clause/quotation
+priors. All 92 JVM/Robolectric tests, six Android 12 device tests, formatting,
+lint, debug build, Gradle `check`, APK permission inspection, install, share
+smoke tests, and security scans pass.
 
 ## Completed work
 
@@ -188,7 +188,15 @@ user's request and remain the next listening milestone.
   candidate scores, strong quoted insertions, unique letters, sentence resets,
   detector failure, source preservation, and existing English/German behavior.
 - Bumped the application to version code 8 / version name 1.7. The full local
-  suite now has 91 passing JVM/Robolectric tests.
+  suite initially had 91 passing JVM/Robolectric tests.
+- The first expanded device run confirmed complete Russian and Ukrainian
+  sentences but showed that real ML Kit classified isolated `перша` and `мова`
+  too weakly for the quote-boundary penalty alone.
+- Added cached local ML priors for multiword groups between quotation/clause
+  boundaries. The real model identifies `перша мова` as Ukrainian, and the
+  decoder now preserves that insertion without any word-specific exception.
+- Added one JVM regression and four new device regressions. The final suites
+  have 92 JVM/Robolectric tests and six connected Android tests.
 
 ## Commands executed
 
@@ -319,8 +327,8 @@ user's request and remain the next listening milestone.
   activity-manager CLI has no command for removing one task from Recents, so
   that UI gesture and audible continuity remain explicit human checks rather
   than being misrepresented as automated.
-- Focused `MlLanguageAnalyzerTest` — passed all 16 sentence/context regressions.
-- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.7 (91 tests,
+- Focused `MlLanguageAnalyzerTest` — passed all 17 sentence/context regressions.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.7 (92 tests,
   zero failures/errors).
 - `./gradlew lintDebug assembleDebug` — passed; lint reports zero errors and
   the same eleven informational dependency/toolchain warnings.
@@ -330,17 +338,24 @@ user's request and remain the next listening milestone.
   service permissions plus the AndroidX app-signature receiver permission; no
   Internet, network-state, notification, wake-lock, storage, or microphone
   permission is packaged.
+- The first expanded `connectedDebugAndroidTest` run exposed one genuine quoted
+  phrase failure; the test remained and passed after local phrase priors were
+  implemented.
+- Final `connectedDebugAndroidTest` — six tests passed on M2002J9G / Android 12:
+  prior English/Russian regressions, full Russian and Ukrainian sentences,
+  quoted Ukrainian phrase evidence, and end-to-end quote preservation.
+- `adb install -r` installed the final APK. Cold Russian share and repeated
+  Ukrainian/quoted mixed shares launched successfully; the service remained
+  bound and app-scoped error logcat was empty.
 - `git diff --check`, production logging, credential/path, domain-import, and
-  generated-output scans passed. `connectedDebugAndroidTest`, ADB install, and
-  device smoke tests were intentionally not run for this milestone.
+  generated-output scans passed.
 
 ## Current failures
 
-None. All repository-local automated checks pass. The previously completed
-version 1.6 connected suite remains recorded, but version 1.7 device tests were
-explicitly deferred. Android lint exits successfully with zero errors and
-eleven informational dependency/toolchain availability warnings; these remain
-deferred to a dedicated compatibility-reviewed upgrade.
+None. All repository-local and connected automated checks pass. Android lint
+exits successfully with zero errors and eleven informational dependency/toolchain
+availability warnings; these remain deferred to a dedicated
+compatibility-reviewed upgrade.
 
 ## Decisions made
 
@@ -410,9 +425,10 @@ deferred to a dedicated compatibility-reviewed upgrade.
 
 ## Remaining work
 
-- Install version 1.7 later and listen to the new Russian/Ukrainian regression
-  checklist, including full Russian and Ukrainian sentences, ambiguous
-  one-to-several-word ranges, and a genuine quoted language insertion.
+- Listen to the installed version 1.7 using the Russian/Ukrainian regression
+  checklist, including ambiguous one-to-several-word ranges and the genuine
+  quoted language insertion. Automated tests verify ranges, not perceived
+  pronunciation.
 - Continue the broader manual checklist for missing voices, other engines,
   decimals, punctuation pauses, and very long playback where useful.
 - For a genuinely consistent timbre across all languages, implement the first
@@ -423,28 +439,27 @@ deferred to a dedicated compatibility-reviewed upgrade.
 
 ## Blockers
 
-None. Version 1.7 device execution was deferred by request rather than blocked.
-ADB still cannot judge pronunciation quality; that remains a manual listening
+None. ADB cannot judge pronunciation quality; that remains a manual listening
 check.
 
 ## Next action
 
-When the user is ready, install version 1.7 and run the focused physical-device
-Russian/Ukrainian listening checklist before tuning the transition weights any
-further.
+Have the user listen to the already installed version 1.7 Russian, Ukrainian,
+and quoted mixed samples before tuning the transition weights any further.
 
 ## Final verification record
 
-Version 1.7 final local record, 2026-10-25 (Europe/Berlin): 91 JVM/Robolectric
-tests, ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero
-errors and eleven informational version-availability warnings. The APK is
-18,103,507 bytes with SHA-256
-`f7f80502716f6368c01af9d6c6cd987ce215657241e21fbe1c39c0151f7ebdc6`.
+Version 1.7 final record, 2026-10-25 (Europe/Berlin): 92 JVM/Robolectric tests,
+six connected tests on M2002J9G / Android 12, ktlint, Android lint, debug build,
+and Gradle `check` pass. Lint has zero errors and eleven informational
+version-availability warnings. The APK is 18,173,569 bytes with SHA-256
+`75c993087990484e1af691283f8bb52168b8e0854753bda93fa87096b5900bdb`.
 AAPT confirms version code 8 / name 1.7 and no Internet, network-state,
 notification, wake-lock, storage, or microphone permission. Source coverage,
 sentence-context decisions, fallback, cancellation, service/provider behavior,
-and repository security were verified automatically. No version 1.7 connected
-or audible device claim is made; those tests were explicitly deferred.
+and repository security were verified automatically. The installed app accepted
+cold and repeated shares without app-scoped errors. Audible pronunciation still
+requires human listening and is not claimed by the automated device run.
 
 Previous version 1.6 record:
 

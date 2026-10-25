@@ -61,13 +61,15 @@ winner, obtains a separate prior from the sentence's Cyrillic lexical content,
 and combines those signals with deterministic evidence. A small dynamic
 program chooses the highest-scoring `ru-RU`/`uk-UA` path while charging for
 each locale transition. Quotation marks, colons, semicolons, brackets, and
-long dashes reduce that transition cost so a strongly supported insertion can
-survive. Russian- and Ukrainian-only characters remain authoritative. Word
-list matches contribute evidence but are no longer unconditional permission
-for a one-word switch. Sentence-ending punctuation resets the decoder, and
-Latin tokens remain outside this Cyrillic context model. Only locale decisions
-change: token ranges, neutral text, original text, and UTF-16 coverage remain
-untouched.
+long dashes split soft-boundary groups and reduce that transition cost. Each
+multiword soft-boundary group receives a separate cached ML prior; this lets a
+phrase such as `перша мова` survive even when its isolated words and the whole
+sentence lean Russian. Russian- and Ukrainian-only characters remain
+authoritative. Word list matches contribute evidence but are no longer
+unconditional permission for a one-word switch. Sentence-ending punctuation
+resets the decoder, and Latin tokens remain outside this Cyrillic context
+model. Only locale decisions change: token ranges, neutral text, original
+text, and UTF-16 coverage remain untouched.
 
 The production detector wraps [bundled ML Kit Language Identification 17.0.6](https://developers.google.com/ml-kit/language/identification/android).
 The bundled model avoids a first-use model download and works offline. ML Kit

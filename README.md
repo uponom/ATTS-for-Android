@@ -50,7 +50,9 @@ combines all ML candidate scores with a Cyrillic sentence prior and decodes the
 most likely language sequence with a penalty for unsupported switches. This
 suppresses weak one-to-several-word false islands in either direction while
 retaining unique-letter evidence and strongly supported quoted/clause-bounded
-phrases. Latin ranges remain independently eligible for English/German speech.
+phrases. Quoted and clause-bounded groups receive their own local ML prior so
+the sentence majority cannot erase a genuinely supported insertion. Latin
+ranges remain independently eligible for English/German speech.
 
 ## Requirements
 
@@ -109,10 +111,12 @@ select Multilingual TTS Reader. The complete manual checklist is in
 
 Android TTS engines vary in their support for `LocaleSpan`. Version 1.5 keeps
 the exact spans but also speaks locale-homogeneous ranges sequentially and calls
-`setLanguage()` before each range. Automated tests verify that switching and a
-device test exercises the real bundled ML model, including the reported
-`... о которой просили многие игроки` case. Listening is still required
-to assess pronunciation and actual audio playback.
+`setLanguage()` before each range. Automated tests verify that switching, and
+six Android 12 device tests exercise the real bundled ML model for English
+technical phrases, Russian and Ukrainian sentence consistency, the reported
+`... о которой просили многие игроки` case, and a quoted `перша мова`
+insertion. Listening is still required to assess pronunciation and actual
+audio playback.
 
 If a required voice is missing, install the corresponding offline language
 data for the selected TTS engine. Voice quality and any residual pause at a

@@ -387,13 +387,15 @@ sentence context; unique-letter evidence and strongly supported quoted
 phrases can still switch; English/German ranges remain unchanged; exact source
 coverage, cancellation, fallback, and caching invariants pass. All focused
 tests, `ktlintCheck`, JVM/Robolectric tests, lint, debug build, `check`, APK
-permission inspection, and security scans pass. Connected-device tests are
-explicitly deferred at the user's request.
+permission inspection, security scans, and real bundled-model device
+regressions pass.
 
 **Verification:** focused analyzer/decoder regressions, `./gradlew ktlintCheck
 testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`,
 AAPT permission inspection, source/diff/security review, local commit, and
-push. Do not run `connectedDebugAndroidTest` for this milestone.
+push. After the user's later authorization, run `connectedDebugAndroidTest`,
+install the final APK, exercise cold and repeated share intents, and inspect
+app-scoped error output.
 
 ## Deliberate non-goals and unresolved assumptions
 

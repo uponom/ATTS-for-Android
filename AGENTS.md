@@ -42,9 +42,9 @@ suppression when changing this pipeline.
 
 Russian/Ukrainian decisions are sentence-aware in version 1.7. Keep candidate
 confidence margins, sentence priors, transition penalties, authoritative
-unique-character evidence, soft quotation/clause boundaries, and independent
-Latin analysis when changing the decoder. Do not return to isolated-token-only
-classification.
+unique-character evidence, local phrase priors at soft quotation/clause
+boundaries, and independent Latin analysis when changing the decoder. Do not
+return to isolated-token-only classification.
 
 ## Architecture constraints
 

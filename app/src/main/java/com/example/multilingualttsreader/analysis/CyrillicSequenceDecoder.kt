@@ -21,6 +21,7 @@ internal data class CyrillicLanguageScores(
 
 internal data class CyrillicTokenEvidence(
     val scores: CyrillicLanguageScores,
+    val localContextScores: CyrillicLanguageScores? = null,
     val forcedLocale: LocaleTag? = null,
     val softBoundaryBefore: Boolean = false,
 ) {
@@ -89,12 +90,14 @@ internal class CyrillicSequenceDecoder {
             return FORBIDDEN_SCORE
         }
         return token.scores.score(locale) +
+            LOCAL_CONTEXT_PRIOR_WEIGHT * (token.localContextScores?.score(locale) ?: 0f) +
             SENTENCE_PRIOR_WEIGHT * (sentenceScores?.score(locale) ?: 0f)
     }
 
     private companion object {
         const val SWITCH_PENALTY = 2.5f
         const val SOFT_BOUNDARY_SWITCH_PENALTY = 0.75f
+        const val LOCAL_CONTEXT_PRIOR_WEIGHT = 6f
         const val SENTENCE_PRIOR_WEIGHT = 1.25f
         const val FORBIDDEN_SCORE = -10_000f
         const val NO_PREVIOUS_STATE = -1
