@@ -54,6 +54,21 @@ calculated from the original decision sequence and applied together so one
 correction cannot cascade into another. The correction reason remains in the
 domain model for testability without storing or logging source text.
 
+Version 1.7 supersedes that one-token correction for Russian and Ukrainian
+with sentence-scoped sequence decoding. For each Cyrillic sentence, the
+analyzer retains both supported ML candidate scores rather than only the
+winner, obtains a separate prior from the sentence's Cyrillic lexical content,
+and combines those signals with deterministic evidence. A small dynamic
+program chooses the highest-scoring `ru-RU`/`uk-UA` path while charging for
+each locale transition. Quotation marks, colons, semicolons, brackets, and
+long dashes reduce that transition cost so a strongly supported insertion can
+survive. Russian- and Ukrainian-only characters remain authoritative. Word
+list matches contribute evidence but are no longer unconditional permission
+for a one-word switch. Sentence-ending punctuation resets the decoder, and
+Latin tokens remain outside this Cyrillic context model. Only locale decisions
+change: token ranges, neutral text, original text, and UTF-16 coverage remain
+untouched.
+
 The production detector wraps [bundled ML Kit Language Identification 17.0.6](https://developers.google.com/ml-kit/language/identification/android).
 The bundled model avoids a first-use model download and works offline. ML Kit
 assumes each submitted string has one language and cannot directly segment a

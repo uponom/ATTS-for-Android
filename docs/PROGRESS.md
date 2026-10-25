@@ -2,11 +2,11 @@
 
 ## Current milestone
 
-Milestone 12 complete: version 1.6 owns active speech in a non-exported
-`mediaPlayback` foreground service. The final Android 12 device run kept the
-same process and a truly started foreground service (`startRequested=true`)
-through more than one minute of screen-off `Dozing`; connected tests and every
-repository-local check pass.
+Milestone 13 complete: version 1.7 replaces isolated Russian/Ukrainian switch
+smoothing with sentence-aware sequence decoding. All 91 JVM/Robolectric tests,
+formatting, lint, debug build, Gradle `check`, APK permission inspection, and
+security scans pass. Connected-device tests were deliberately not run at the
+user's request and remain the next listening milestone.
 
 ## Completed work
 
@@ -176,6 +176,19 @@ repository-local check pass.
   only the two required foreground-service platform permissions and no Internet,
   network-state, notification, wake-lock, storage, microphone, or other runtime
   permission.
+- Added a pure two-state Russian/Ukrainian sequence decoder with token evidence,
+  sentence priors, and explicit penalties for unsupported locale transitions.
+- Retained every accepted `ru` and `uk` ML candidate score instead of discarding
+  the runner-up, so close predictions can follow sentence context.
+- Made unique Russian/Ukrainian characters authoritative, reduced the switch
+  penalty at quotes and clause punctuation, reset context at sentence endings,
+  and kept Latin analysis independent.
+- Replaced the old one-token-only correction with symmetric regressions for
+  Russian and Ukrainian sentences, one-to-three-word false islands, close
+  candidate scores, strong quoted insertions, unique letters, sentence resets,
+  detector failure, source preservation, and existing English/German behavior.
+- Bumped the application to version code 8 / version name 1.7. The full local
+  suite now has 91 passing JVM/Robolectric tests.
 
 ## Commands executed
 
@@ -306,13 +319,28 @@ repository-local check pass.
   activity-manager CLI has no command for removing one task from Recents, so
   that UI gesture and audible continuity remain explicit human checks rather
   than being misrepresented as automated.
+- Focused `MlLanguageAnalyzerTest` — passed all 16 sentence/context regressions.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.7 (91 tests,
+  zero failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed; lint reports zero errors and
+  the same eleven informational dependency/toolchain warnings.
+- `./gradlew check assembleDebug` — passed after milestone 13 code and
+  documentation changes.
+- AAPT confirmed version code 8 / name 1.7 and only the two required foreground
+  service permissions plus the AndroidX app-signature receiver permission; no
+  Internet, network-state, notification, wake-lock, storage, or microphone
+  permission is packaged.
+- `git diff --check`, production logging, credential/path, domain-import, and
+  generated-output scans passed. `connectedDebugAndroidTest`, ADB install, and
+  device smoke tests were intentionally not run for this milestone.
 
 ## Current failures
 
-None. All repository-local and connected automated checks pass. Android lint
-exits successfully with zero errors and eleven informational dependency/toolchain
-availability warnings; these are intentionally deferred to a dedicated
-compatibility-reviewed upgrade.
+None. All repository-local automated checks pass. The previously completed
+version 1.6 connected suite remains recorded, but version 1.7 device tests were
+explicitly deferred. Android lint exits successfully with zero errors and
+eleven informational dependency/toolchain availability warnings; these remain
+deferred to a dedicated compatibility-reviewed upgrade.
 
 ## Decisions made
 
@@ -349,9 +377,11 @@ compatibility-reviewed upgrade.
   Android TTS reliability; accept a possible short boundary pause.
 - Keep AndroidX Test JUnit/Runner test-only and use the bundled model itself for
   the reported phrase regression on a physical Android runtime.
-- Treat an isolated ML-only switch between agreeing neighbors as weak sequence
-  evidence, while retaining explicit deterministic markers and multiword
-  switches. This targets short-token ML ambiguity without a word-specific fix.
+- Decode Russian/Ukrainian labels across each sentence using both token
+  candidate scores and a sentence prior. Charge for locale transitions, lower
+  that charge at quotation/clause boundaries, and let only unique characters
+  force a one-token switch; dictionary words remain evidence rather than an
+  unconditional override.
 - Prequeue locale units with Android `QUEUE_ADD` to remove application callback
   latency; keep separate utterances because the installed engine ignored
   mixed-language `LocaleSpan` input.
@@ -380,13 +410,11 @@ compatibility-reviewed upgrade.
 
 ## Remaining work
 
-- Listen to the installed version 1.5 reading `PlayStation 5 — 5,03 ГБ` and
-  confirm that the 300 ms dash pause is natural and that the selected engine
-  verbalizes the decimal separator/fraction.
-- Continue the broader manual checklist for missing voices, other engines, and
-  very long live playback where useful.
-- Listen through a long screen-off run and manually swipe the Activity from
-  Recents; confirm audible continuity and notification Stop/Continue/Replay.
+- Install version 1.7 later and listen to the new Russian/Ukrainian regression
+  checklist, including full Russian and Ukrainian sentences, ambiguous
+  one-to-several-word ranges, and a genuine quoted language insertion.
+- Continue the broader manual checklist for missing voices, other engines,
+  decimals, punctuation pauses, and very long playback where useful.
 - For a genuinely consistent timbre across all languages, implement the first
   BYOK cloud provider using one multilingual voice rather than heuristically
   matching unrelated Android locale voices.
@@ -395,17 +423,30 @@ compatibility-reviewed upgrade.
 
 ## Blockers
 
-None. MIUI's temporary USB-install restriction was resolved by unlocking the
-phone. ADB cannot judge audible continuity or perform the unavailable single-task
-Recents gesture; those remain manual listening/UI checks, not blockers to the
-verified service lifecycle.
+None. Version 1.7 device execution was deferred by request rather than blocked.
+ADB still cannot judge pronunciation quality; that remains a manual listening
+check.
 
 ## Next action
 
-Commit milestone 12, push `main`, and have the user perform the short audible
-screen-off/Recents/notification checklist on the installed version 1.6.
+When the user is ready, install version 1.7 and run the focused physical-device
+Russian/Ukrainian listening checklist before tuning the transition weights any
+further.
 
 ## Final verification record
+
+Version 1.7 final local record, 2026-10-25 (Europe/Berlin): 91 JVM/Robolectric
+tests, ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero
+errors and eleven informational version-availability warnings. The APK is
+18,103,507 bytes with SHA-256
+`f7f80502716f6368c01af9d6c6cd987ce215657241e21fbe1c39c0151f7ebdc6`.
+AAPT confirms version code 8 / name 1.7 and no Internet, network-state,
+notification, wake-lock, storage, or microphone permission. Source coverage,
+sentence-context decisions, fallback, cancellation, service/provider behavior,
+and repository security were verified automatically. No version 1.7 connected
+or audible device claim is made; those tests were explicitly deferred.
+
+Previous version 1.6 record:
 
 Version 1.6 final record, 2026-10-24 (Europe/Berlin): 84 JVM/Robolectric tests,
 two connected Android 12 tests, ktlint, Android lint, debug build, and Gradle

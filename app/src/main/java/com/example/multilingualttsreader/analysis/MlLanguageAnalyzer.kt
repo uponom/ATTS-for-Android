@@ -14,6 +14,8 @@ class MlLanguageAnalyzer(
     private val fallback: DeterministicLanguageSegmenter = DeterministicLanguageSegmenter(),
     private val minimumConfidence: Float = DEFAULT_MINIMUM_CONFIDENCE,
 ) : LanguageAnalyzer {
+    private val cyrillicDecoder = CyrillicSequenceDecoder()
+
     init {
         require(minimumConfidence in 0f..1f) { "ML confidence threshold must be between zero and one" }
     }
@@ -34,7 +36,7 @@ class MlLanguageAnalyzer(
                 return@forEachIndexed
             }
 
-            val mlDecision =
+            val mlDetection =
                 if (detectorAvailable) {
                     try {
                         detect(tokenText, token.script, predictionCache)
@@ -50,10 +52,17 @@ class MlLanguageAnalyzer(
                 } else {
                     null
                 }
-            token.decision = mlDecision ?: fallbackDecision(fallbackDocument, token.range.start)
+            token.mlScores = mlDetection?.scores
+            token.decision = mlDetection?.decision ?: fallbackDecision(fallbackDocument, token.range.start)
         }
 
-        resolveIsolatedMlSwitches(text, tokens, fallbackDocument)
+        resolveCyrillicSequences(
+            text = text,
+            tokens = tokens,
+            fallbackDocument = fallbackDocument,
+            predictionCache = predictionCache,
+            detectorAvailable = detectorAvailable,
+        )
         resolveNeutralTokens(tokens)
         return SpeechDocument(text, merge(tokens))
     }
@@ -64,22 +73,26 @@ class MlLanguageAnalyzer(
         sample: String,
         script: ScriptGroup,
         predictionCache: MutableMap<String, List<LanguagePrediction>>,
-    ): Decision? {
+    ): MlDetection? {
         val cacheKey = sample.lowercase()
         val predictions =
             predictionCache[cacheKey]
                 ?: detector.identifyPossibleLanguages(sample).also { predictionCache[cacheKey] = it }
-        val best =
-            predictions
-                .mapNotNull { prediction ->
-                    localeFor(prediction.languageTag, script)?.let { locale -> locale to prediction.confidence }
-                }.maxByOrNull { it.second }
-                ?: return null
-        if (best.second < minimumConfidence) return null
-        return Decision(
-            locale = best.first,
-            confidence = confidenceFor(best.second),
-            reasons = setOf(DetectionReason.ML_LANGUAGE_ID),
+        val scores = mutableMapOf<LocaleTag, Float>()
+        predictions.forEach { prediction ->
+            val locale = localeFor(prediction.languageTag, script) ?: return@forEach
+            scores[locale] = maxOf(scores[locale] ?: 0f, prediction.confidence)
+        }
+        val best = scores.maxByOrNull { it.value } ?: return null
+        if (best.value < minimumConfidence) return null
+        return MlDetection(
+            decision =
+                Decision(
+                    locale = best.key,
+                    confidence = confidenceFor(best.value),
+                    reasons = setOf(DetectionReason.ML_LANGUAGE_ID),
+                ),
+            scores = scores,
         )
     }
 
@@ -213,61 +226,123 @@ class MlLanguageAnalyzer(
         }
     }
 
-    private fun resolveIsolatedMlSwitches(
+    private suspend fun resolveCyrillicSequences(
         text: String,
         tokens: List<Token>,
         fallbackDocument: SpeechDocument,
+        predictionCache: MutableMap<String, List<LanguagePrediction>>,
+        detectorAvailable: Boolean,
     ) {
-        val replacements =
-            tokens.mapIndexedNotNull { index, token ->
-                val current = token.decision ?: return@mapIndexedNotNull null
-                if (DetectionReason.ML_LANGUAGE_ID !in current.reasons) return@mapIndexedNotNull null
-
-                val deterministic = fallbackDecision(fallbackDocument, token.range.start)
-                if (
-                    deterministic.locale == current.locale &&
-                    deterministic.reasons.any { it in DETERMINISTIC_LANGUAGE_EVIDENCE }
-                ) {
-                    return@mapIndexedNotNull null
+        var sentenceDetectorAvailable = detectorAvailable
+        cyrillicSentenceGroups(text, tokens).forEach { tokenIndices ->
+            val sentenceSample =
+                tokenIndices.joinToString(" ") { index ->
+                    text.substring(tokens[index].range.start, tokens[index].range.end)
+                }
+            val sentenceScores =
+                if (sentenceDetectorAvailable && tokenIndices.size > 1) {
+                    try {
+                        detect(sentenceSample, ScriptGroup.CYRILLIC, predictionCache)
+                            ?.scores
+                            ?.toCyrillicScores()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        sentenceDetectorAvailable = false
+                        null
+                    }
+                } else {
+                    null
                 }
 
-                val previous = adjacentDecision(text, tokens, index, step = -1)
-                val next = adjacentDecision(text, tokens, index, step = 1)
-                if (previous == null || next == null || previous.locale != next.locale) {
-                    return@mapIndexedNotNull null
-                }
-                if (previous.locale == current.locale) return@mapIndexedNotNull null
-
-                index to
-                    Decision(
-                        locale = previous.locale,
-                        confidence = DetectionConfidence.LOW,
-                        reasons = setOf(DetectionReason.ISOLATED_SWITCH_SMOOTHED),
+            val evidence =
+                tokenIndices.mapIndexed { position, tokenIndex ->
+                    val token = tokens[tokenIndex]
+                    val deterministic = fallbackDecision(fallbackDocument, token.range.start)
+                    val previousTokenIndex = tokenIndices.getOrNull(position - 1)
+                    CyrillicTokenEvidence(
+                        scores = tokenScores(token, deterministic),
+                        forcedLocale = forcedCyrillicLocale(token.decision),
+                        softBoundaryBefore =
+                            previousTokenIndex != null &&
+                                hasSoftBoundary(text, tokens[previousTokenIndex], token),
                     )
+                }
+            val decoded = cyrillicDecoder.decode(evidence, sentenceScores)
+            tokenIndices.zip(decoded).forEach { (tokenIndex, locale) ->
+                val current = checkNotNull(tokens[tokenIndex].decision)
+                if (current.locale != locale) {
+                    tokens[tokenIndex].decision =
+                        current.copy(
+                            locale = locale,
+                            confidence = DetectionConfidence.LOW,
+                            reasons = current.reasons + DetectionReason.SENTENCE_CONTEXT_SMOOTHED,
+                        )
+                }
             }
-        replacements.forEach { (index, decision) -> tokens[index].decision = decision }
+        }
     }
 
-    private fun adjacentDecision(
+    private fun cyrillicSentenceGroups(
         text: String,
         tokens: List<Token>,
-        index: Int,
-        step: Int,
-    ): Decision? {
-        val script = tokens[index].script
-        var candidateIndex = index + step
-        while (candidateIndex in tokens.indices) {
-            val candidate = tokens[candidateIndex]
-            if (candidate.script == ScriptGroup.NEUTRAL) {
-                val neutralText = text.substring(candidate.range.start, candidate.range.end)
-                if (neutralText.any { it in CONTEXT_BOUNDARIES }) return null
-                candidateIndex += step
-                continue
+    ): List<List<Int>> {
+        val result = mutableListOf<List<Int>>()
+        var current = mutableListOf<Int>()
+        tokens.forEachIndexed { index, token ->
+            if (token.script == ScriptGroup.CYRILLIC) current += index
+            if (
+                token.script == ScriptGroup.NEUTRAL &&
+                text.substring(token.range.start, token.range.end).any { it in SENTENCE_BOUNDARIES }
+            ) {
+                if (current.isNotEmpty()) result += current
+                current = mutableListOf()
             }
-            return candidate.decision.takeIf { candidate.script == script }
         }
-        return null
+        if (current.isNotEmpty()) result += current
+        return result
     }
+
+    private fun tokenScores(
+        token: Token,
+        deterministic: Decision,
+    ): CyrillicLanguageScores {
+        var russian = TOKEN_ML_WEIGHT * (token.mlScores?.get(SupportedLocales.Russian) ?: 0f)
+        var ukrainian = TOKEN_ML_WEIGHT * (token.mlScores?.get(SupportedLocales.Ukrainian) ?: 0f)
+
+        when {
+            DetectionReason.RUSSIAN_WORD in deterministic.reasons -> russian += DETERMINISTIC_WORD_WEIGHT
+            DetectionReason.UKRAINIAN_WORD in deterministic.reasons -> ukrainian += DETERMINISTIC_WORD_WEIGHT
+        }
+        if (russian == 0f && ukrainian == 0f) {
+            if (deterministic.locale == SupportedLocales.Russian) {
+                russian += FALLBACK_WEIGHT
+            } else if (deterministic.locale == SupportedLocales.Ukrainian) {
+                ukrainian += FALLBACK_WEIGHT
+            }
+        }
+        return CyrillicLanguageScores(russian, ukrainian)
+    }
+
+    private fun forcedCyrillicLocale(decision: Decision?): LocaleTag? =
+        when {
+            decision == null -> null
+            DetectionReason.RUSSIAN_UNIQUE_CHARACTER in decision.reasons -> SupportedLocales.Russian
+            DetectionReason.UKRAINIAN_UNIQUE_CHARACTER in decision.reasons -> SupportedLocales.Ukrainian
+            else -> null
+        }
+
+    private fun Map<LocaleTag, Float>.toCyrillicScores() =
+        CyrillicLanguageScores(
+            russian = get(SupportedLocales.Russian) ?: 0f,
+            ukrainian = get(SupportedLocales.Ukrainian) ?: 0f,
+        )
+
+    private fun hasSoftBoundary(
+        text: String,
+        previous: Token,
+        current: Token,
+    ): Boolean = text.substring(previous.range.end, current.range.start).any { it in SOFT_SWITCH_BOUNDARIES }
 
     private fun merge(tokens: List<Token>): List<SpeechSegment> {
         val result = mutableListOf<SpeechSegment>()
@@ -299,6 +374,12 @@ class MlLanguageAnalyzer(
         val range: SourceRange,
         val script: ScriptGroup,
         var decision: Decision? = null,
+        var mlScores: Map<LocaleTag, Float>? = null,
+    )
+
+    private data class MlDetection(
+        val decision: Decision,
+        val scores: Map<LocaleTag, Float>,
     )
 
     private data class Decision(
@@ -318,17 +399,11 @@ class MlLanguageAnalyzer(
         const val MEDIUM_CONFIDENCE = 0.5f
         const val HIGH_CONFIDENCE = 0.75f
         const val CONTEXT_RADIUS = 2
-        val CONTEXT_BOUNDARIES = setOf('.', '!', '?', '\n', '。', '！', '？')
-        val DETERMINISTIC_LANGUAGE_EVIDENCE =
-            setOf(
-                DetectionReason.UKRAINIAN_UNIQUE_CHARACTER,
-                DetectionReason.RUSSIAN_UNIQUE_CHARACTER,
-                DetectionReason.UKRAINIAN_WORD,
-                DetectionReason.RUSSIAN_WORD,
-                DetectionReason.GERMAN_UNIQUE_CHARACTER,
-                DetectionReason.GERMAN_WORD,
-                DetectionReason.ENGLISH_WORD,
-            )
+        const val TOKEN_ML_WEIGHT = 3f
+        const val DETERMINISTIC_WORD_WEIGHT = 1f
+        const val FALLBACK_WEIGHT = 0.25f
+        val SENTENCE_BOUNDARIES = setOf('.', '!', '?', '\n', '。', '！', '？')
+        val SOFT_SWITCH_BOUNDARIES = setOf(':', ';', '—', '–', '"', '“', '”', '«', '»', '(', ')', '[', ']')
         val UKRAINIAN_UNIQUE_CHARACTERS = setOf('і', 'ї', 'є', 'ґ')
         val RUSSIAN_UNIQUE_CHARACTERS = setOf('ы', 'э', 'ё', 'ъ')
         val GERMAN_UNIQUE_CHARACTERS = setOf('ä', 'ö', 'ü', 'ß')

@@ -35,7 +35,7 @@ class MlLanguageAnalyzerTest {
                     .range.end,
             )
             assertTrue(document.segments.take(3).all { DetectionReason.ML_LANGUAGE_ID in it.reasons })
-            assertEquals(listOf("привет", "hello", "hallo"), detector.calls)
+            assertEquals(listOf("привет", "hello", "hallo"), detector.calls.take(3))
         }
 
     @Test
@@ -120,6 +120,8 @@ class MlLanguageAnalyzerTest {
                             "просили" to predictions("uk", 0.88f),
                             "многие" to predictions("ru", 0.94f),
                             "игроки" to predictions("ru", 0.9f),
+                            sourceCyrillic("добавила функцию, о которой просили многие игроки") to
+                                predictions("ru", 0.96f),
                         ),
                 )
             val source = "добавила функцию, о которой просили многие игроки"
@@ -127,12 +129,12 @@ class MlLanguageAnalyzerTest {
             val document = MlLanguageAnalyzer(detector).analyze(source)
 
             assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
-            assertTrue(DetectionReason.ISOLATED_SWITCH_SMOOTHED in document.segments.single().reasons)
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
             assertEquals(source, document.originalText)
         }
 
     @Test
-    fun `preserves isolated language switch backed by deterministic evidence`() =
+    fun `suppresses an isolated dictionary marker inside a Russian sentence`() =
         runTest {
             val detector =
                 FakeLanguageDetector(
@@ -141,33 +143,184 @@ class MlLanguageAnalyzerTest {
                             "это" to predictions("ru", 0.95f),
                             "але" to predictions("uk", 0.91f),
                             "потом" to predictions("ru", 0.92f),
+                            "это але потом" to predictions("ru", 0.95f),
                         ),
                 )
 
             val document = MlLanguageAnalyzer(detector).analyze("это але потом")
 
-            assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
-            assertTrue(DetectionReason.ML_LANGUAGE_ID in document.segments[1].reasons)
-            assertTrue(DetectionReason.ISOLATED_SWITCH_SMOOTHED !in document.segments[1].reasons)
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
         }
 
     @Test
-    fun `preserves a multiword ML language island`() =
+    fun `preserves an isolated switch with unique character evidence`() =
         runTest {
             val detector =
                 FakeLanguageDetector(
                     predictions =
                         mapOf(
-                            "перша" to predictions("uk", 0.87f),
-                            "мова" to predictions("uk", 0.89f),
+                            "это" to predictions("ru", 0.95f),
+                            "слово" to predictions("ru", 0.9f),
                             "потом" to predictions("ru", 0.92f),
+                            "это слово українське потом" to predictions("ru", 0.93f),
                         ),
                 )
 
-            val document = MlLanguageAnalyzer(detector).analyze("это перша мова потом")
+            val document = MlLanguageAnalyzer(detector).analyze("это слово українське потом")
+
+            assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.UKRAINIAN_UNIQUE_CHARACTER in document.segments[1].reasons)
+        }
+
+    @Test
+    fun `preserves a strongly supported multiword island at quote boundaries`() =
+        runTest {
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "это" to predictions("ru", 0.95f),
+                            "перша" to predictions("uk", 0.87f),
+                            "мова" to predictions("uk", 0.89f),
+                            "потом" to predictions("ru", 0.92f),
+                            "текст" to predictions("ru", 0.9f),
+                            "это перша мова потом текст" to predictions("ru", 0.93f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze("это: «перша мова»; потом текст")
 
             assertEquals(listOf("ru-RU", "uk-UA", "ru-RU"), document.segments.map { it.locale.value })
             assertTrue(DetectionReason.ML_LANGUAGE_ID in document.segments[1].reasons)
+        }
+
+    @Test
+    fun `suppresses a two word Ukrainian ML island in a Russian sentence`() =
+        runTest {
+            val source = "Мы открыли проект и проверили готовую сборку"
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "мы" to predictions("ru", 0.92f),
+                            "открыли" to predictions("ru", 0.91f),
+                            "проект" to predictions("ru", 0.9f),
+                            "и" to predictions("ru", 0.98f),
+                            "проверили" to predictions("uk", 0.88f),
+                            "готовую" to predictions("uk", 0.86f),
+                            "сборку" to predictions("ru", 0.9f),
+                            sourceCyrillic(source) to predictions("ru", 0.97f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
+            assertEquals(source, document.originalText)
+        }
+
+    @Test
+    fun `suppresses a three word Ukrainian ML island in a Russian sentence`() =
+        runTest {
+            val source = "Мы проверили новую готовую версию приложения сегодня"
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "проверили" to predictions("ru", 0.91f),
+                            "новую" to predictions("uk", 0.88f),
+                            "готовую" to predictions("uk", 0.87f),
+                            "версию" to predictions("uk", 0.86f),
+                            "приложения" to predictions("ru", 0.92f),
+                            "сегодня" to predictions("ru", 0.9f),
+                            sourceCyrillic(source) to predictions("ru", 0.97f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
+            assertEquals(source, document.originalText)
+        }
+
+    @Test
+    fun `suppresses a two word Russian ML island in a Ukrainian sentence`() =
+        runTest {
+            val source = "Це новий проект але його треба перевірити"
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "це" to predictions("uk", 0.94f),
+                            "новий" to predictions("uk", 0.9f),
+                            "проект" to predictions("uk", 0.87f),
+                            "але" to predictions("uk", 0.96f),
+                            "його" to predictions("ru", 0.86f),
+                            "треба" to predictions("ru", 0.85f),
+                            sourceCyrillic(source) to predictions("uk", 0.97f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("uk-UA"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
+            assertEquals(source, document.originalText)
+        }
+
+    @Test
+    fun `uses sentence context when token Russian and Ukrainian scores are close`() =
+        runTest {
+            val source = "Мы закончили работу сегодня"
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "мы" to predictions("ru", 0.9f),
+                            "закончили" to predictions("ru", 0.88f),
+                            "работу" to
+                                predictions(
+                                    "uk" to 0.51f,
+                                    "ru" to 0.49f,
+                                ),
+                            "сегодня" to predictions("ru", 0.91f),
+                            sourceCyrillic(source) to predictions("ru", 0.96f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(DetectionReason.SENTENCE_CONTEXT_SMOOTHED in document.segments.single().reasons)
+        }
+
+    @Test
+    fun `resets Cyrillic context at a sentence boundary`() =
+        runTest {
+            val source = "Это полностью русский текст. Це повністю український текст."
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "это" to predictions("ru", 0.98f),
+                            "полностью" to predictions("ru", 0.91f),
+                            "русский" to predictions("ru", 0.95f),
+                            "текст" to predictions("ru", 0.7f),
+                            "это полностью русский текст" to predictions("ru", 0.98f),
+                            "це" to predictions("uk", 0.98f),
+                            "повністю" to predictions("uk", 0.95f),
+                            "український" to predictions("uk", 0.99f),
+                            "це повністю український текст" to predictions("uk", 0.98f),
+                        ),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU", "uk-UA"), document.segments.map { it.locale.value })
+            assertEquals(source, document.originalText)
         }
 
     @Test
@@ -194,15 +347,47 @@ class MlLanguageAnalyzerTest {
             assertEquals(1, detector.closeCount)
         }
 
+    @Test
+    fun `keeps token decisions when sentence prior detection fails`() =
+        runTest {
+            val source = "Мы закончили работу"
+            val sentenceSample = sourceCyrillic(source)
+            val detector =
+                FakeLanguageDetector(
+                    predictions =
+                        mapOf(
+                            "закончили" to predictions("ru", 0.91f),
+                            "работу" to predictions("ru", 0.9f),
+                        ),
+                    failingSamples = setOf(sentenceSample),
+                )
+
+            val document = MlLanguageAnalyzer(detector).analyze(source)
+
+            assertEquals(listOf("ru-RU"), document.segments.map { it.locale.value })
+            assertTrue(sentenceSample in detector.calls)
+            assertEquals(source, document.originalText)
+        }
+
     private fun predictions(
         languageTag: String,
         confidence: Float,
-    ) = listOf(LanguagePrediction(languageTag, confidence))
+    ) = predictions(languageTag to confidence)
+
+    private fun predictions(vararg values: Pair<String, Float>) =
+        values.map { (languageTag, confidence) -> LanguagePrediction(languageTag, confidence) }
+
+    private fun sourceCyrillic(source: String): String =
+        source
+            .split(Regex("[^\\p{IsCyrillic}]+"))
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
 }
 
 private class FakeLanguageDetector(
     private val predictions: Map<String, List<LanguagePrediction>> = emptyMap(),
     private val failure: RuntimeException? = null,
+    private val failingSamples: Set<String> = emptySet(),
 ) : LanguageDetector {
     val calls = mutableListOf<String>()
     var closeCount = 0
@@ -210,7 +395,13 @@ private class FakeLanguageDetector(
     override suspend fun identifyPossibleLanguages(text: String): List<LanguagePrediction> {
         calls += text
         failure?.let { throw it }
-        return predictions[text.lowercase()] ?: listOf(LanguagePrediction("und", 1f))
+        if (failingSamples.any { it.equals(text, ignoreCase = true) }) {
+            throw IllegalStateException("Sanitized sample-specific failure")
+        }
+        return predictions.entries
+            .firstOrNull { (sample) -> sample.equals(text, ignoreCase = true) }
+            ?.value
+            ?: listOf(LanguagePrediction("und", 1f))
     }
 
     override fun close() {

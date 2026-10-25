@@ -359,12 +359,48 @@ screen-off playback test pass where the device environment permits.
 install/share/screen-off smoke testing, security scans, documentation review,
 local commit, and push to `origin/main`.
 
+## Milestone 13: sentence-aware Cyrillic language decoding — complete
+
+**Dependencies:** version 1.6 hybrid ML analyzer, exact UTF-16 lexical ranges,
+the bundled offline ML Kit detector, and the deterministic Russian/Ukrainian
+fallback.
+
+**Work:** replace isolated-token-only Russian/Ukrainian smoothing with a
+sentence-scoped sequence decoder. Retain token-level ML scores, use the
+difference between Russian and Ukrainian candidates, add a sentence-level
+Cyrillic language prior, and apply a transition penalty so weak one-to-several
+word islands do not change the TTS locale. Keep unique Russian/Ukrainian
+characters authoritative, reduce the switch penalty at quotation and clause
+boundaries, leave Latin-language analysis independent, and preserve every
+source range and character. Bump the application to version 1.7.
+
+**Risks:** excessive smoothing can erase a genuine short Russian/Ukrainian
+quotation; weak smoothing can retain the original false switches; the generic
+ML model can assign misleading confidence to closely related languages; added
+sentence inference must remain cancellable, cached, offline, and free of text
+logging.
+
+**Acceptance:** a Russian sentence remains Russian when one, two, or several
+weak lexical predictions say Ukrainian; the inverse behavior protects an
+Ukrainian sentence from weak Russian islands; close `ru`/`uk` scores follow
+sentence context; unique-letter evidence and strongly supported quoted
+phrases can still switch; English/German ranges remain unchanged; exact source
+coverage, cancellation, fallback, and caching invariants pass. All focused
+tests, `ktlintCheck`, JVM/Robolectric tests, lint, debug build, `check`, APK
+permission inspection, and security scans pass. Connected-device tests are
+explicitly deferred at the user's request.
+
+**Verification:** focused analyzer/decoder regressions, `./gradlew ktlintCheck
+testDebugUnitTest`, `./gradlew lintDebug assembleDebug`, `./gradlew check`,
+AAPT permission inspection, source/diff/security review, local commit, and
+push. Do not run `connectedDebugAndroidTest` for this milestone.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.6 has no settings screen or preference persistence: dark
+builders. Version 1.7 has no settings screen or preference persistence: dark
 theme and silent emoji are deliberate defaults until that UI is designed.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual voice quality, residual boundary

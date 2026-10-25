@@ -32,6 +32,10 @@ handle both a cold start and a new share delivered to the existing task.
     the screen is turned off by running the current session in a visible
     `mediaPlayback` foreground service. The notification contains controls but
     never includes the shared text.
+14. Version 1.7 resolves Russian/Ukrainian decisions across each sentence,
+    suppressing weak short language islands in either direction while
+    retaining authoritative unique letters and sufficiently supported quoted
+    or clause-bounded insertions. Latin ranges remain independent.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -108,6 +112,13 @@ defaults until settings are implemented.
 - Share emoji-only text and confirm silent completion without an error.
 - Compare ambiguous English/German and Russian/Ukrainian words against the
   previous deterministic build; record any unexpected ML classifications.
+- Read several entirely Russian sentences containing ambiguous shared
+  vocabulary and confirm that no one-to-several-word Ukrainian voice islands
+  appear.
+- Repeat with entirely Ukrainian sentences and confirm that weak Russian
+  predictions do not interrupt the Ukrainian voice.
+- Read a real Russian/Ukrainian quotation separated by quotes, a colon, or a
+  long dash and confirm that a strongly supported insertion can still switch.
 - Share text longer than the TTS engine input limit and confirm ordered speech.
 - Share a text long enough to play for at least two minutes, turn the screen
   off, wait at least one minute, and confirm speech continues uninterrupted.

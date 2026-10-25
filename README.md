@@ -45,6 +45,13 @@ part of the shared text. A transient audio-focus interruption resumes from the
 last provider-reported range. Process death and force-stop deliberately do not
 restore the text or session.
 
+Version 1.7 makes Russian/Ukrainian selection sentence-aware. The analyzer
+combines all ML candidate scores with a Cyrillic sentence prior and decodes the
+most likely language sequence with a penalty for unsupported switches. This
+suppresses weak one-to-several-word false islands in either direction while
+retaining unique-letter evidence and strongly supported quoted/clause-bounded
+phrases. Latin ranges remain independently eligible for English/German speech.
+
 ## Requirements
 
 - JDK 17
@@ -117,9 +124,12 @@ multilingual voice, such as an eligible BYOK cloud voice.
 
 Language detection and engine pronunciation are separate. ML Kit first checks
 lexical samples; unresolved samples are retried with a nearby same-script
-phrase and then use deterministic fallback. Explicit per-locale speech units
-prevent an engine that ignores `LocaleSpan` from silently applying the Russian
-baseline voice to a detected English range.
+phrase and then use deterministic fallback. For Cyrillic, version 1.7 also
+asks for a sentence-level prior and considers both `ru` and `uk` confidence
+scores across the complete sequence instead of trusting each winning token in
+isolation. Explicit per-locale speech units prevent an engine that ignores
+`LocaleSpan` from silently applying the Russian baseline voice to a detected
+English range.
 
 Verify that the screen is dark even when the device uses its light system
 theme. Share ordinary emoji, skin-tone modifiers, flags, keycaps, and family
@@ -134,7 +144,7 @@ and verify that speech ends and is not restored, which is intentional.
 
 ## Privacy
 
-Version 1.6 has no Internet permission, accounts, app analytics, crash
+Version 1.7 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified

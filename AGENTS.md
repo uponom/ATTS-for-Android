@@ -40,6 +40,12 @@ Version 1.2 uses bundled ML Kit Language Identification behind
 confidence threshold, exact UTF-16 ranges, cancellation, and stale-analysis
 suppression when changing this pipeline.
 
+Russian/Ukrainian decisions are sentence-aware in version 1.7. Keep candidate
+confidence margins, sentence priors, transition penalties, authoritative
+unique-character evidence, soft quotation/clause boundaries, and independent
+Latin analysis when changing the decoder. Do not return to isolated-token-only
+classification.
+
 ## Architecture constraints
 
 The core model must not depend on:
