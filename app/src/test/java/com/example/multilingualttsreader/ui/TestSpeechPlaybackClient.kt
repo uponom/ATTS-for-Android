@@ -41,6 +41,8 @@ internal class TestSpeechPlaybackClient(
 
     override fun setRate(rate: Float) = controller.setRate(rate)
 
+    override fun clearDiagnostic() = controller.clearDiagnostic()
+
     override fun close() {
         closeCount++
         controller.close()

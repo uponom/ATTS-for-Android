@@ -8,13 +8,21 @@ class FakeAndroidTtsEngineFactory(
     private val initializationStatus: Int = TextToSpeech.SUCCESS,
     val engine: FakeAndroidTtsEngine = FakeAndroidTtsEngine(),
 ) : AndroidTtsEngineFactory {
+    private val replacementEngines = ArrayDeque<FakeAndroidTtsEngine>()
     var createCount = 0
         private set
+    val createdEngines = mutableListOf<FakeAndroidTtsEngine>()
 
     override fun create(onInitialized: (status: Int) -> Unit): AndroidTtsEngine {
+        val created = if (createCount == 0) engine else replacementEngines.pollFirst() ?: engine
         createCount++
         onInitialized(initializationStatus)
-        return engine
+        createdEngines += created
+        return created
+    }
+
+    fun enqueueReplacement(engine: FakeAndroidTtsEngine) {
+        replacementEngines += engine
     }
 }
 
@@ -40,6 +48,8 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
     override var maxSpeechInputLength: Int = 4_000
     override var voices: List<AndroidTtsVoice> = defaultVoices()
     val languageAvailability = mutableMapOf<String, Int>()
+    val languageAvailabilityResults = mutableMapOf<String, ArrayDeque<Int>>()
+    val languageAvailabilityCalls = mutableMapOf<String, Int>()
     val setLanguageResults = mutableMapOf<String, Int>()
     val speakResults = ArrayDeque<Int>()
     val silentResults = ArrayDeque<Int>()
@@ -57,8 +67,13 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         this.listener = listener
     }
 
-    override fun isLanguageAvailable(locale: Locale): Int =
-        languageAvailability[locale.toLanguageTag()] ?: TextToSpeech.LANG_COUNTRY_AVAILABLE
+    override fun isLanguageAvailable(locale: Locale): Int {
+        val tag = locale.toLanguageTag()
+        languageAvailabilityCalls[tag] = languageAvailabilityCalls.getOrDefault(tag, 0) + 1
+        return languageAvailabilityResults[tag]?.pollFirst()
+            ?: languageAvailability[tag]
+            ?: TextToSpeech.LANG_COUNTRY_AVAILABLE
+    }
 
     override fun setLanguage(locale: Locale): Int {
         currentLanguage = locale
@@ -117,12 +132,22 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         listener?.onDone(utteranceId)
     }
 
-    fun emitError(utteranceId: String = spokenItems.last().utteranceId) {
-        listener?.onError(utteranceId)
+    fun emitError(
+        errorCode: Int? = null,
+        utteranceId: String = spokenItems.last().utteranceId,
+    ) {
+        listener?.onError(utteranceId, errorCode)
     }
 
     fun emitStop(utteranceId: String = spokenItems.last().utteranceId) {
         listener?.onStop(utteranceId)
+    }
+
+    fun enqueueLanguageAvailability(
+        tag: String,
+        vararg results: Int,
+    ) {
+        languageAvailabilityResults.getOrPut(tag, ::ArrayDeque).addAll(results.toList())
     }
 
     companion object {

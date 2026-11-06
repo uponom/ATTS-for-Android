@@ -115,6 +115,11 @@ class ServiceSpeechPlaybackClient(
         }
     }
 
+    override fun clearDiagnostic() {
+        controller?.clearDiagnostic()
+        mutableState.value = mutableState.value.copy(lastDiagnostic = null)
+    }
+
     override fun close() {
         if (closed) return
         closed = true

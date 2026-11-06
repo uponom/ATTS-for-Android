@@ -23,6 +23,7 @@ open class MainActivity : ComponentActivity() {
                     onStopContinue = readerViewModel::toggleStopContinue,
                     onReplay = readerViewModel::replay,
                     onRateChange = readerViewModel::setRate,
+                    onClearDiagnostic = readerViewModel::clearDiagnostic,
                 )
             }
         }

@@ -2,11 +2,12 @@
 
 ## Current milestone
 
-Milestone 13 complete: version 1.7 replaces isolated Russian/Ukrainian switch
-smoothing with sentence-aware sequence decoding and local clause/quotation
-priors. All 92 JVM/Robolectric tests, six Android 12 device tests, formatting,
-lint, debug build, Gradle `check`, APK permission inspection, install, share
-smoke tests, and security scans pass.
+Milestone 14 complete: version 1.8 adds bounded Android TTS service recovery,
+remaining-range locale preflight, per-engine availability caching, typed error
+distinctions, and one privacy-safe seven-day failure diagnostic. All 101
+JVM/Robolectric tests, formatting, lint, debug build, Gradle `check`, APK
+permission inspection, and security scans pass. Device reproduction of an
+external TTS process interruption remains a manual follow-up.
 
 ## Completed work
 
@@ -197,6 +198,24 @@ smoke tests, and security scans pass.
   decoder now preserves that insertion without any word-specific exception.
 - Added one JVM regression and four new device regressions. The final suites
   have 92 JVM/Robolectric tests and six connected Android tests.
+- Limited continuation preflight to locale segments after the retained source
+  offset, so already-read languages cannot block Continue or a rate change.
+- Cached successful locale and local-voice checks for one Android TTS engine
+  lifetime; engine recreation clears the cache.
+- Added a 200 ms transient retry and a bounded 500 ms engine recreation path
+  for ambiguous all-locale failures and post-preflight `setLanguage` failures.
+- Split missing language data, unsupported locale, missing local voice,
+  temporary TTS service failure, request rejection, and synthesis failure into
+  separate sanitized provider errors.
+- Added start-reason metadata for new share, Continue, Replay, rate change, and
+  audio-focus recovery without persisting shared text or source offsets.
+- Added one replace-only diagnostic record with provider/operation/error/locale
+  metadata, copy and Clear controls, scheduled seven-day expiry, and malformed
+  or expired-record pruning at load.
+- Added provider/cache/recovery/remaining-locale/callback, controller privacy,
+  audio-focus reason, and persistent-retention regressions. The full local
+  suite now has 101 passing JVM/Robolectric tests.
+- Bumped the application to version code 9 / version name 1.8.
 
 ## Commands executed
 
@@ -349,12 +368,26 @@ smoke tests, and security scans pass.
   bound and app-scoped error logcat was empty.
 - `git diff --check`, production logging, credential/path, domain-import, and
   generated-output scans passed.
+- Focused coordinator, Android provider, playback service, ViewModel, and
+  diagnostic-store tests — passed for version 1.8.
+- `./gradlew ktlintCheck testDebugUnitTest` — passed for version 1.8 (101
+  tests, zero failures/errors).
+- `./gradlew lintDebug assembleDebug` — passed; version 1.8 APK created.
+- `./gradlew check assembleDebug` — passed after milestone 14 code and
+  documentation changes.
+- AAPT confirmed version code 9 / name 1.8, minSdk 26, target SDK 36, and only
+  the two foreground-service permissions plus AndroidX's signature receiver
+  permission; no Internet, network-state, notification, wake-lock, storage, or
+  microphone permission is packaged.
+- Production logging, credential/key, machine-path, permission, and
+  `git diff --check` scans passed. The debug APK is 18,198,129 bytes with
+  SHA-256 `c913a34e45456dc2a526ebaa12399e5b8ae7d16c237aa765ab1f4c17eb0f3056`.
 
 ## Current failures
 
-None. All repository-local and connected automated checks pass. Android lint
-exits successfully with zero errors and eleven informational dependency/toolchain
-availability warnings; these remain deferred to a dedicated
+None. All repository-local automated checks pass. Android lint exits
+successfully with zero errors and eleven dependency/toolchain availability
+warnings; these remain deferred to a dedicated
 compatibility-reviewed upgrade.
 
 ## Decisions made
@@ -422,13 +455,20 @@ compatibility-reviewed upgrade.
 - Do not add `WAKE_LOCK` pre-emptively. Foreground process importance plus the
   Android TTS audio path is the minimal design; reconsider only if the unlocked
   physical-device screen-off test still demonstrates interruption.
+- Treat simultaneous ambiguous locale failures as a possible TTS connection
+  loss, but cap recovery at one delayed retry and one engine recreation.
+- Cache availability only for the current engine and clear it on shutdown or
+  recovery; never use the cache as proof that a replacement engine supports a
+  locale.
+- Persist exactly one sanitized diagnostic rather than a log. Overwrite on
+  failure, expire after seven days, and never include text, offsets, stack
+  traces, credentials, or provider request bodies.
 
 ## Remaining work
 
-- Listen to the installed version 1.7 using the Russian/Ukrainian regression
-  checklist, including ambiguous one-to-several-word ranges and the genuine
-  quoted language insertion. Automated tests verify ranges, not perceived
-  pronunciation.
+- Install version 1.8 on the intended phone and exercise Continue after a
+  mixed-language prefix, transient audio-focus interruption, Technical details
+  copy/Clear, and expiry/recreation behavior where practical.
 - Continue the broader manual checklist for missing voices, other engines,
   decimals, punctuation pauses, and very long playback where useful.
 - For a genuinely consistent timbre across all languages, implement the first
@@ -444,10 +484,26 @@ check.
 
 ## Next action
 
-Have the user listen to the already installed version 1.7 Russian, Ukrainian,
-and quoted mixed samples before tuning the transition weights any further.
+Install version 1.8 on the intended phone and manually exercise the rare TTS
+interruption/recovery path; automated fake-engine tests cover it without
+claiming that Android or the installed Google engine was actually terminated.
 
 ## Final verification record
+
+Version 1.8 final record, 2026-11-06 (Europe/Berlin): 101 JVM/Robolectric
+tests, ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero
+errors and eleven dependency/toolchain availability warnings. The APK is
+18,198,129 bytes with SHA-256
+`c913a34e45456dc2a526ebaa12399e5b8ae7d16c237aa765ab1f4c17eb0f3056`.
+AAPT confirms version code 9 / name 1.8 and no Internet, network-state,
+notification, wake-lock, storage, or microphone permission. Recovery, cache,
+remaining-locale selection, typed errors, diagnostic privacy/retention, and
+repository security were verified automatically. Connected tests were not run
+for this milestone because the attached phone was explicitly identified as not
+the device on which the incident occurred, and the existing instrumentation
+suite does not simulate a TTS service process failure.
+
+Previous version 1.7 record:
 
 Version 1.7 final record, 2026-10-25 (Europe/Berlin): 92 JVM/Robolectric tests,
 six connected tests on M2002J9G / Android 12, ktlint, Android lint, debug build,

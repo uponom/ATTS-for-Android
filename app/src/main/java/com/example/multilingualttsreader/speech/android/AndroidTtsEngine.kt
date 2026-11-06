@@ -24,7 +24,10 @@ interface AndroidTtsProgressListener {
 
     fun onDone(utteranceId: String)
 
-    fun onError(utteranceId: String)
+    fun onError(
+        utteranceId: String,
+        errorCode: Int?,
+    )
 
     fun onStop(utteranceId: String)
 }
@@ -107,12 +110,12 @@ private class PlatformAndroidTtsEngine(
                 override fun onDone(utteranceId: String) = listener.onDone(utteranceId)
 
                 @Deprecated("Deprecated by Android")
-                override fun onError(utteranceId: String) = listener.onError(utteranceId)
+                override fun onError(utteranceId: String) = listener.onError(utteranceId, null)
 
                 override fun onError(
                     utteranceId: String,
                     errorCode: Int,
-                ) = listener.onError(utteranceId)
+                ) = listener.onError(utteranceId, errorCode)
 
                 override fun onStop(
                     utteranceId: String,

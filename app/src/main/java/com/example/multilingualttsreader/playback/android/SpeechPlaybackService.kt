@@ -58,6 +58,7 @@ open class SpeechPlaybackService : Service() {
                 ),
             scope = scope,
             languageAnalyzer = MlLanguageAnalyzer(MlKitLanguageDetector()),
+            diagnosticStore = AndroidFailureDiagnosticStore(applicationContext, scope),
         )
 
     protected open fun createAudioFocus(onChange: (PlaybackAudioFocusChange) -> Unit): PlaybackAudioFocus =
@@ -180,7 +181,7 @@ open class SpeechPlaybackService : Service() {
                     resumeAfterTransientFocusLoss = false
                     foregroundStartPending = true
                     enterForeground(state)
-                    controller.toggleStopContinue()
+                    controller.continueAfterAudioFocus()
                 }
             }
             PlaybackAudioFocusChange.LOST_TRANSIENT -> {

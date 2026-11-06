@@ -31,11 +31,15 @@ class FakeSpeechProvider : SpeechProvider {
     var availability: ProviderAvailability =
         ProviderAvailability.Available(SupportedLocales.all, emptyList())
     var startFailure: ProviderStartResult.Failed? = null
+    val preparedLocaleRequests = mutableListOf<Set<LocaleTag>>()
     val requests = mutableListOf<SpeechRequest>()
     val sessions = mutableListOf<FakeSpeechSession>()
     var closeCount = 0
 
-    override suspend fun prepare(requestedLocales: Set<LocaleTag>): ProviderAvailability = availability
+    override suspend fun prepare(requestedLocales: Set<LocaleTag>): ProviderAvailability {
+        preparedLocaleRequests += requestedLocales
+        return availability
+    }
 
     override suspend fun start(request: SpeechRequest): ProviderStartResult {
         requests += request

@@ -25,11 +25,17 @@
     <string name="error_audio_focus_unavailable">Audio playback is currently unavailable.</string>
     <string name="error_foreground_service_unavailable">Background speech could not be started.</string>
     <string name="error_tts_initialization">Android Text-to-Speech could not initialize.</string>
-    <string name="error_locale_unavailable">A required language pack is unavailable.</string>
+    <string name="error_language_data_missing">A required language pack is not installed.</string>
+    <string name="error_locale_not_supported">The selected TTS engine does not support a required language.</string>
+    <string name="error_tts_service_unavailable">The Android TTS service is temporarily unavailable.</string>
     <string name="error_voice_unavailable">A required local voice is unavailable.</string>
     <string name="error_request_rejected">The TTS engine rejected the speech request.</string>
     <string name="error_synthesis_failed">The TTS engine could not finish speaking.</string>
     <string name="error_provider_closed">The speech provider is no longer available.</string>
     <string name="error_with_locales">%1$s Languages: %2$s.</string>
     <string name="warning_degraded_locale">This TTS engine rejected multilingual spans. Speaking this text with one locale.</string>
+    <string name="technical_details">Technical details</string>
+    <string name="hide_technical_details">Hide technical details</string>
+    <string name="copy_diagnostics">Copy diagnostics</string>
+    <string name="clear_diagnostics">Clear</string>
 </resources>

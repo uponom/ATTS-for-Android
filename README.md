@@ -54,6 +54,15 @@ phrases. Quoted and clause-bounded groups receive their own local ML prior so
 the sentence majority cannot erase a genuinely supported insertion. Latin
 ranges remain independently eligible for English/German speech.
 
+Version 1.8 makes continuation resilient to temporary Android TTS service
+disconnects. It validates only locales that remain after the retained source
+position, caches successful checks for the current engine, retries a transient
+all-locale failure, and recreates the engine before reporting a terminal
+service error. Missing language data, unsupported locales, missing voices, and
+temporary service failures now have separate messages. A collapsible technical
+details block stores only the latest sanitized failure for at most seven days;
+it never stores shared text and can be copied or cleared by the user.
+
 ## Requirements
 
 - JDK 17
@@ -126,6 +135,15 @@ timbre across Russian, Ukrainian, English, and German cannot be guaranteed by
 the platform provider. That requires a future provider exposing one true
 multilingual voice, such as an eligible BYOK cloud voice.
 
+If Android TTS is interrupted temporarily, version 1.8 retries the language
+check after 200 ms and, if necessary, recreates the engine after another 500
+ms while retaining the current source position. Continue and rate changes
+preflight only the still-unread ranges. If recovery still fails, expand
+`Technical details` to copy a sanitized record containing the provider,
+operation, error code, locale tags, start reason, and recovery count. The app
+keeps exactly one such record, overwrites it on the next failure, automatically
+deletes it after seven days, and exposes a Clear action.
+
 Language detection and engine pronunciation are separate. ML Kit first checks
 lexical samples; unresolved samples are retried with a nearby same-script
 phrase and then use deterministic fallback. For Cyrillic, version 1.7 also
@@ -148,7 +166,7 @@ and verify that speech ends and is not restored, which is intentional.
 
 ## Privacy
 
-Version 1.7 has no Internet permission, accounts, app analytics, crash
+Version 1.8 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified
@@ -156,6 +174,11 @@ language; the manifest explicitly removes its transitive Internet and
 network-state permissions to retain this project's zero-network policy. See
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the future BYOK extension
 boundary.
+
+The only persisted diagnostic is one bounded sanitized failure snapshot. It
+contains no shared text, text range, credentials, request body, or stack trace.
+It cannot accumulate: a new failure replaces it and a coroutine-backed expiry
+removes it after seven days, with an immediate manual Clear action as well.
 
 The only added Android platform permissions are the normal
 `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions

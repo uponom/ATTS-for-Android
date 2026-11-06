@@ -46,6 +46,11 @@ unique-character evidence, local phrase priors at soft quotation/clause
 boundaries, and independent Latin analysis when changing the decoder. Do not
 return to isolated-token-only classification.
 
+Version 1.8 treats an all-locale `LANG_NOT_SUPPORTED` result as potentially
+transient. Keep bounded retry/recreation, remaining-range locale preflight,
+per-engine availability caching, typed error distinctions, and exact resume
+offsets when changing the Android TTS provider.
+
 ## Architecture constraints
 
 The core model must not depend on:
@@ -93,6 +98,8 @@ device behavior was verified when no device was present.
   network-state permissions; verify this after every ML Kit dependency update.
 - Keep complete shared text out of logs, exceptions, diagnostics, and test
   failure messages intended for production.
+- Keep failure diagnostics to one sanitized record, overwrite rather than
+  append, expire it after seven days, and retain the user-visible Clear action.
 - Keep the analyzer, coordinator, and active TTS provider owned by
   `SpeechPlaybackService`; UI and ViewModel code may only bind and send
   commands. Never place shared text in the playback notification or its action

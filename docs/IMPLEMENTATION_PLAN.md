@@ -397,13 +397,56 @@ push. After the user's later authorization, run `connectedDebugAndroidTest`,
 install the final APK, exercise cold and repeated share intents, and inspect
 app-scoped error output.
 
+## Milestone 14: resilient TTS recovery and bounded diagnostics — complete
+
+**Dependencies:** version 1.7 retained source offsets, Android TTS provider,
+foreground-service audio-focus recovery, and provider-neutral typed errors.
+
+**Work:** preflight only locale segments intersecting the unread source range;
+cache successful locale/voice checks for the current engine; distinguish
+missing data, unsupported locale, missing local voice, and temporary service
+failure; on an all-locale ambiguous failure retry after 200 ms, then recreate
+the engine after 500 ms and retry once; recover a post-preflight `setLanguage`
+failure through the same bounded path. Record provider, operation, sanitized
+technical code, locale tags, start reason, recovery count, and timestamp in one
+replace-only diagnostic record. Expose expand, copy, and Clear controls and
+delete the record automatically after seven days. Bump the application to 1.8.
+
+**Privacy/storage decision:** use platform `SharedPreferences` for exactly one
+small structured record. Do not store shared text, offsets, request bodies,
+stack traces, credentials, or an append-only log. A new failure clears and
+replaces the previous record; a scheduled expiry and load-time validation bound
+retention without WorkManager, a database, a new permission, or dependency.
+
+**Risks:** Android reports `LANG_NOT_SUPPORTED` both for genuine lack of
+support and some connection failures; unbounded retry could delay real errors;
+cached availability could hide a dead engine; diagnostics could accidentally
+capture source content; recovery must not restart from offset zero.
+
+**Acceptance:** Continue/rate/audio-focus recovery requests only remaining
+locales and retains the current UTF-16 offset; repeated successful preflight
+does not query the engine again; a temporary failure retries and recreates the
+engine within fixed limits; persistent missing/unsupported data remains a
+typed terminal error; Android callback service failures remain distinct from
+synthesis failures; exactly one text-free diagnostic survives recreation,
+expires after seven days, and clears on request; format, unit/Robolectric,
+lint, debug build, Gradle `check`, permission, logging, secret, and diff checks
+pass.
+
+**Verification:** focused coordinator/provider/service/diagnostic-store tests,
+`./gradlew ktlintCheck testDebugUnitTest`, `./gradlew lintDebug assembleDebug`,
+`./gradlew check assembleDebug`, AAPT permission inspection, source/log/secret
+scans, local commit, and push. Physical-device reproduction of a rare external
+TTS process interruption remains a later manual check.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility services,
 voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.7 has no settings screen or preference persistence: dark
-theme and silent emoji are deliberate defaults until that UI is designed.
+builders. Version 1.8 has no settings screen or user-setting persistence: dark
+theme and silent emoji are deliberate defaults until that UI is designed. The
+single expiring failure diagnostic is operational state, not a user setting.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual voice quality, residual boundary
 pauses, cross-locale timbre consistency, and audible emoji silence remain

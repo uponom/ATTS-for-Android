@@ -13,4 +13,6 @@ interface SpeechPlaybackClient : AutoCloseable {
     fun replay()
 
     fun setRate(rate: Float)
+
+    fun clearDiagnostic()
 }

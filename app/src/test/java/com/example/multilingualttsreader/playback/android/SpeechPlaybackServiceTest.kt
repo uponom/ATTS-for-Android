@@ -121,6 +121,10 @@ class SpeechPlaybackServiceTest {
 
         assertEquals(2, provider.requests.size)
         assertEquals(6, provider.requests.last().startOffset)
+        assertEquals(
+            com.example.multilingualttsreader.speech.SpeechStartReason.AUDIO_FOCUS_RECOVERY,
+            service.playbackState().speech.startReason,
+        )
     }
 
     @Test

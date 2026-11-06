@@ -55,17 +55,41 @@ data class ProviderVoice(
 
 enum class ProviderErrorCode {
     INITIALIZATION_FAILED,
-    LOCALE_UNAVAILABLE,
+    LANGUAGE_DATA_MISSING,
+    LOCALE_NOT_SUPPORTED,
+    TTS_SERVICE_UNAVAILABLE,
     VOICE_UNAVAILABLE,
     REQUEST_REJECTED,
     SYNTHESIS_FAILED,
     PROVIDER_CLOSED,
 }
 
+enum class ProviderOperation {
+    INITIALIZATION,
+    LANGUAGE_CHECK,
+    VOICE_CHECK,
+    START,
+    SYNTHESIS,
+}
+
 data class ProviderError(
     val code: ProviderErrorCode,
     val affectedLocales: Set<LocaleTag> = emptySet(),
-)
+    val operation: ProviderOperation? = null,
+    val diagnosticCode: String? = null,
+    val recoveryAttempts: Int = 0,
+) {
+    init {
+        require(diagnosticCode == null || diagnosticCode.matches(DIAGNOSTIC_CODE_PATTERN)) {
+            "Provider diagnostic code must be a short sanitized identifier"
+        }
+        require(recoveryAttempts >= 0) { "Recovery attempts must not be negative" }
+    }
+
+    private companion object {
+        val DIAGNOSTIC_CODE_PATTERN = Regex("[A-Z0-9_:-]{1,64}")
+    }
+}
 
 enum class ProviderWarning {
     DEGRADED_TO_SINGLE_LOCALE,

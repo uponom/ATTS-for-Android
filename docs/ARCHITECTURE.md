@@ -91,6 +91,12 @@ provider-specific synthesis and compose it with an audio player behind the
 same session boundary. The common interface will not gain pause/resume or
 provider-specific settings until a real provider requires them.
 
+Version 1.8 adds provider-neutral error operation, sanitized technical-code,
+and bounded recovery-count metadata. Android-specific numeric/status meanings
+remain inside the Android provider. `LANG_MISSING_DATA`, a persistently
+unsupported locale, a missing local voice, and a temporary TTS service failure
+therefore reach the UI as distinct typed errors without exposing source text.
+
 ## Android TTS rendering and fallback
 
 The chunker uses the engine maximum and prefers paragraph, line, sentence, then
@@ -118,6 +124,16 @@ warning. Initialization, locale, voice, submission, synthesis, and lifecycle
 failures remain distinct and sanitized. Prequeuing removes the application's
 callback gap, but each language remains a separate utterance and the engine can
 still add boundary silence.
+
+Successful locale and local-voice checks are cached only for the lifetime of
+the current Android TTS engine. A continued request supplies only locales whose
+segments intersect the unread source range. When every checked locale returns
+the platform's ambiguous `LANG_NOT_SUPPORTED` result, the provider waits 200
+ms and checks again. If the connection still appears unavailable, it shuts
+down that `TextToSpeech` instance, waits 500 ms, initializes a new one, and
+performs one final preflight. A `setLanguage` failure after a successful
+preflight follows the same bounded recovery path. Missing language data and a
+single unsupported locale are not hidden by retry or fallback.
 
 Android `TextToSpeech.setLanguage()` selects the engine's default voice for the
 requested locale. The platform voice model does not expose a portable promise
@@ -206,11 +222,21 @@ The service notification is updated by repeating `startForeground()` with the
 same ID, not by ordinary notification posting, so version 1.6 does not need the
 Android 13 `POST_NOTIFICATIONS` runtime permission.
 
+Each coordinator start records a non-text reason: new share, user Continue,
+Replay, rate change, or audio-focus recovery. On a terminal provider error the
+controller combines that reason with the provider's sanitized error metadata.
+`AndroidFailureDiagnosticStore` persists exactly one record in private
+`SharedPreferences`; every new record clears and replaces the previous one.
+It schedules deletion at seven days and also prunes an expired or malformed
+record when recreated. The UI exposes expand, copy, and Clear actions. Shared
+text, source offsets, credentials, stack traces, and provider request bodies
+are excluded by construction.
+
 ## Defaults and future settings
 
 `AppDefaults` currently fixes dark theme on and emoji speech off. The platform
 window theme is dark too, avoiding a light launch flash before Compose. No
-storage or settings screen is added. A future settings milestone can replace
+user-setting storage or settings screen is added. A future settings milestone can replace
 these constants with an immutable settings state without changing language
 analysis or provider contracts.
 

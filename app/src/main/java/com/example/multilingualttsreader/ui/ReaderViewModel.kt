@@ -30,6 +30,8 @@ class ReaderViewModel internal constructor(
 
     fun setRate(rate: Float) = playbackClient.setRate(rate)
 
+    fun clearDiagnostic() = playbackClient.clearDiagnostic()
+
     override fun onCleared() {
         playbackClient.close()
     }

@@ -14,6 +14,10 @@ import com.example.multilingualttsreader.intake.SharedTextError
 import com.example.multilingualttsreader.intake.SharedTextExtra
 import com.example.multilingualttsreader.speech.FakeSpeechProvider
 import com.example.multilingualttsreader.speech.SpeechPhase
+import com.example.multilingualttsreader.speech.provider.ProviderAvailability
+import com.example.multilingualttsreader.speech.provider.ProviderError
+import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
+import com.example.multilingualttsreader.speech.provider.ProviderOperation
 import com.example.multilingualttsreader.speech.provider.SpeechEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -199,6 +203,35 @@ class ReaderViewModelTest {
             harness.close()
 
             assertEquals(1, harness.provider.closeCount)
+        }
+
+    @Test
+    fun `provider failure exposes sanitized clearable diagnostic without source text`() =
+        runTest(dispatcher.scheduler) {
+            val harness = Harness()
+            val privateText = "Private shared text that must not enter diagnostics"
+            harness.provider.availability =
+                ProviderAvailability.Unavailable(
+                    ProviderError(
+                        code = ProviderErrorCode.TTS_SERVICE_UNAVAILABLE,
+                        operation = ProviderOperation.LANGUAGE_CHECK,
+                        diagnosticCode = "TTS_CONNECTION_UNAVAILABLE",
+                        recoveryAttempts = 2,
+                    ),
+                )
+
+            harness.viewModel.acceptEnvelope(envelope(SharedTextExtra.Value(privateText)))
+            advanceUntilIdle()
+
+            val diagnostic = checkNotNull(harness.viewModel.uiState.value.lastDiagnostic)
+            assertEquals(ProviderErrorCode.TTS_SERVICE_UNAVAILABLE, diagnostic.errorCode)
+            assertEquals(2, diagnostic.recoveryAttempts)
+            assertEquals(false, diagnostic.asPlainText().contains(privateText))
+
+            harness.viewModel.clearDiagnostic()
+            advanceUntilIdle()
+            assertNull(harness.viewModel.uiState.value.lastDiagnostic)
+            harness.close()
         }
 
     @Test

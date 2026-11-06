@@ -4,6 +4,7 @@ import com.example.multilingualttsreader.domain.SpeechDocument
 import com.example.multilingualttsreader.speech.provider.ProviderAvailability
 import com.example.multilingualttsreader.speech.provider.ProviderError
 import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
+import com.example.multilingualttsreader.speech.provider.ProviderOperation
 import com.example.multilingualttsreader.speech.provider.ProviderStartResult
 import com.example.multilingualttsreader.speech.provider.ProviderWarning
 import com.example.multilingualttsreader.speech.provider.SpeechEvent
@@ -30,6 +31,14 @@ enum class SpeechPhase {
     ERROR,
 }
 
+enum class SpeechStartReason {
+    NEW_SHARE,
+    CONTINUE,
+    REPLAY,
+    RATE_CHANGE,
+    AUDIO_FOCUS_RECOVERY,
+}
+
 data class SpeechCoordinatorState(
     val document: SpeechDocument? = null,
     val phase: SpeechPhase = SpeechPhase.NO_TEXT,
@@ -37,6 +46,7 @@ data class SpeechCoordinatorState(
     val position: Int = 0,
     val warning: ProviderWarning? = null,
     val error: ProviderError? = null,
+    val startReason: SpeechStartReason? = null,
 )
 
 class SpeechCoordinator(
@@ -52,19 +62,25 @@ class SpeechCoordinator(
     private var closed = false
 
     fun speak(document: SpeechDocument) {
-        start(document, startOffset = 0)
+        start(document, startOffset = 0, reason = SpeechStartReason.NEW_SHARE)
     }
 
     private fun start(
         document: SpeechDocument,
         startOffset: Int,
+        reason: SpeechStartReason,
     ) {
         if (closed) {
             mutableState.value =
                 mutableState.value.copy(
                     document = document,
                     phase = SpeechPhase.ERROR,
-                    error = ProviderError(ProviderErrorCode.PROVIDER_CLOSED),
+                    error =
+                        ProviderError(
+                            code = ProviderErrorCode.PROVIDER_CLOSED,
+                            operation = ProviderOperation.INITIALIZATION,
+                            diagnosticCode = "PROVIDER_CLOSED",
+                        ),
                 )
             return
         }
@@ -76,6 +92,7 @@ class SpeechCoordinator(
                 phase = SpeechPhase.INITIALIZING,
                 rate = mutableState.value.rate,
                 position = startOffset,
+                startReason = reason,
             )
         activeJob = scope.launch { startAndCollect(document, startOffset, currentGeneration) }
     }
@@ -94,11 +111,11 @@ class SpeechCoordinator(
             )
     }
 
-    fun continueSpeech() {
+    fun continueSpeech(reason: SpeechStartReason = SpeechStartReason.CONTINUE) {
         val state = mutableState.value
         val document = state.document ?: return
         if (state.phase != SpeechPhase.STOPPED || state.position !in document.originalText.indices) return
-        start(document, state.position)
+        start(document, state.position, reason)
     }
 
     fun toggleStopContinue() {
@@ -110,7 +127,9 @@ class SpeechCoordinator(
     }
 
     fun replay() {
-        mutableState.value.document?.let { document -> start(document, startOffset = 0) }
+        mutableState.value.document?.let { document ->
+            start(document, startOffset = 0, reason = SpeechStartReason.REPLAY)
+        }
     }
 
     fun setRate(rate: Float) {
@@ -119,7 +138,9 @@ class SpeechCoordinator(
         mutableState.value = mutableState.value.copy(rate = normalizedRate)
         if (restart) {
             val state = mutableState.value
-            state.document?.let { document -> start(document, state.position) }
+            state.document?.let { document ->
+                start(document, state.position, SpeechStartReason.RATE_CHANGE)
+            }
         }
     }
 
@@ -137,7 +158,11 @@ class SpeechCoordinator(
         currentGeneration: Long,
     ) {
         try {
-            val requestedLocales = document.segments.mapTo(linkedSetOf()) { it.locale }
+            val requestedLocales =
+                document.segments
+                    .asSequence()
+                    .filter { segment -> segment.range.end > startOffset }
+                    .mapTo(linkedSetOf()) { segment -> segment.locale }
             when (val availability = provider.prepare(requestedLocales)) {
                 is ProviderAvailability.Unavailable -> {
                     failIfCurrent(currentGeneration, availability.error)
@@ -148,7 +173,12 @@ class SpeechCoordinator(
                     if (missing.isNotEmpty()) {
                         failIfCurrent(
                             currentGeneration,
-                            ProviderError(ProviderErrorCode.LOCALE_UNAVAILABLE, missing),
+                            ProviderError(
+                                code = ProviderErrorCode.LOCALE_NOT_SUPPORTED,
+                                affectedLocales = missing,
+                                operation = ProviderOperation.LANGUAGE_CHECK,
+                                diagnosticCode = "PROVIDER_CAPABILITY_MISMATCH",
+                            ),
                         )
                         return
                     }
@@ -172,7 +202,11 @@ class SpeechCoordinator(
         } catch (_: RuntimeException) {
             failIfCurrent(
                 currentGeneration,
-                ProviderError(ProviderErrorCode.SYNTHESIS_FAILED),
+                ProviderError(
+                    code = ProviderErrorCode.SYNTHESIS_FAILED,
+                    operation = ProviderOperation.SYNTHESIS,
+                    diagnosticCode = "COORDINATOR_RUNTIME_ERROR",
+                ),
             )
         }
     }
@@ -233,7 +267,11 @@ class SpeechCoordinator(
         if (!terminalEventReceived) {
             failIfCurrent(
                 currentGeneration,
-                ProviderError(ProviderErrorCode.SYNTHESIS_FAILED),
+                ProviderError(
+                    code = ProviderErrorCode.SYNTHESIS_FAILED,
+                    operation = ProviderOperation.SYNTHESIS,
+                    diagnosticCode = "SESSION_ENDED_WITHOUT_TERMINAL_EVENT",
+                ),
             )
         }
     }

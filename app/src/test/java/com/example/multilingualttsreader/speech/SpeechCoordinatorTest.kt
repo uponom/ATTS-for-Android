@@ -58,7 +58,7 @@ class SpeechCoordinatorTest {
         coordinator.speak(segmenter.segment("Hello"))
         scope.advanceUntilIdle()
         assertEquals(
-            ProviderErrorCode.LOCALE_UNAVAILABLE,
+            ProviderErrorCode.LOCALE_NOT_SUPPORTED,
             coordinator.state.value.error
                 ?.code,
         )
@@ -162,6 +162,28 @@ class SpeechCoordinatorTest {
         coordinator.replay()
         scope.advanceUntilIdle()
         assertEquals(0, provider.requests.last().startOffset)
+    }
+
+    @Test
+    fun `continue prepares only locales that remain after the retained position`() {
+        val document = segmenter.segment("English text. Русский текст.")
+        val russianStart = document.originalText.indexOf("Русский")
+        coordinator.speak(document)
+        scope.advanceUntilIdle()
+        provider.sessions.single().emit(SpeechEvent.Started)
+        provider.sessions.single().emit(SpeechEvent.Progress(SourceRange(russianStart, document.originalText.length)))
+        scope.advanceUntilIdle()
+
+        coordinator.stop()
+        coordinator.continueSpeech()
+        scope.advanceUntilIdle()
+
+        assertEquals(
+            setOf(SupportedLocales.EnglishUnitedStates, SupportedLocales.Russian),
+            provider.preparedLocaleRequests.first(),
+        )
+        assertEquals(setOf(SupportedLocales.Russian), provider.preparedLocaleRequests.last())
+        assertEquals(SpeechStartReason.CONTINUE, coordinator.state.value.startReason)
     }
 
     @Test

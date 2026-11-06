@@ -43,6 +43,77 @@ class AndroidTextToSpeechProviderTest {
         }
 
     @Test
+    fun `caches successful locale checks for the current engine`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            provider.prepare(setOf(SupportedLocales.Russian))
+            provider.prepare(setOf(SupportedLocales.Russian))
+
+            assertEquals(1, factory.engine.languageAvailabilityCalls["ru-RU"])
+            assertEquals(1, factory.createCount)
+        }
+
+    @Test
+    fun `retries transient availability and recreates the engine`() =
+        runTest {
+            val firstEngine = FakeAndroidTtsEngine()
+            firstEngine.languageAvailability["ru-RU"] = TextToSpeech.LANG_NOT_SUPPORTED
+            val replacement = FakeAndroidTtsEngine()
+            val factory = FakeAndroidTtsEngineFactory(engine = firstEngine)
+            factory.enqueueReplacement(replacement)
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            val availability = provider.prepare(setOf(SupportedLocales.Russian))
+
+            assertTrue(availability is ProviderAvailability.Available)
+            assertEquals(2, firstEngine.languageAvailabilityCalls["ru-RU"])
+            assertEquals(1, firstEngine.shutdownCount)
+            assertEquals(1, replacement.languageAvailabilityCalls["ru-RU"])
+            assertEquals(2, factory.createCount)
+        }
+
+    @Test
+    fun `reports unsupported locale only after bounded recovery`() =
+        runTest {
+            val firstEngine = FakeAndroidTtsEngine()
+            firstEngine.languageAvailability["de-DE"] = TextToSpeech.LANG_NOT_SUPPORTED
+            val replacement = FakeAndroidTtsEngine()
+            replacement.languageAvailability["de-DE"] = TextToSpeech.LANG_NOT_SUPPORTED
+            val factory = FakeAndroidTtsEngineFactory(engine = firstEngine)
+            factory.enqueueReplacement(replacement)
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            val availability = provider.prepare(setOf(SupportedLocales.German))
+
+            val error = (availability as ProviderAvailability.Unavailable).error
+            assertEquals(ProviderErrorCode.LOCALE_NOT_SUPPORTED, error.code)
+            assertEquals(2, error.recoveryAttempts)
+            assertEquals(setOf(SupportedLocales.German), error.affectedLocales)
+        }
+
+    @Test
+    fun `recovers a cached locale when set language loses the TTS connection`() =
+        runTest {
+            val firstEngine = FakeAndroidTtsEngine()
+            val replacement = FakeAndroidTtsEngine()
+            val factory = FakeAndroidTtsEngineFactory(engine = firstEngine)
+            factory.enqueueReplacement(replacement)
+            val provider = AndroidTextToSpeechProvider(factory)
+            val request = SpeechRequest(segmenter.segment("Русский текст"), 1f)
+            provider.prepare(setOf(SupportedLocales.Russian))
+            firstEngine.setLanguageResults["ru-RU"] = TextToSpeech.LANG_NOT_SUPPORTED
+
+            val result = provider.start(request)
+
+            assertTrue(result is ProviderStartResult.Started)
+            assertEquals(2, factory.createCount)
+            assertEquals(1, firstEngine.shutdownCount)
+            assertEquals(1, replacement.spokenItems.size)
+        }
+
+    @Test
     fun `reports unavailable Ukrainian locale`() =
         runTest {
             val factory = FakeAndroidTtsEngineFactory()
@@ -52,7 +123,7 @@ class AndroidTextToSpeechProviderTest {
             val availability = provider.prepare(setOf(SupportedLocales.Ukrainian))
 
             assertEquals(
-                ProviderErrorCode.LOCALE_UNAVAILABLE,
+                ProviderErrorCode.LANGUAGE_DATA_MISSING,
                 (availability as ProviderAvailability.Unavailable).error.code,
             )
             assertEquals(setOf(SupportedLocales.Ukrainian), availability.error.affectedLocales)
@@ -353,11 +424,31 @@ class AndroidTextToSpeechProviderTest {
                 listOf(
                     SpeechEvent.Failed(
                         com.example.multilingualttsreader.speech.provider
-                            .ProviderError(ProviderErrorCode.SYNTHESIS_FAILED),
+                            .ProviderError(
+                                code = ProviderErrorCode.SYNTHESIS_FAILED,
+                                operation = com.example.multilingualttsreader.speech.provider.ProviderOperation.SYNTHESIS,
+                                diagnosticCode = "TTS_ERROR_UNKNOWN",
+                            ),
                     ),
                 ),
                 collectedEvents.await(),
             )
+        }
+
+    @Test
+    fun `callback service error is distinguished from synthesis failure`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+            val result =
+                provider.start(SpeechRequest(segmenter.segment("Hello"), 1f)) as ProviderStartResult.Started
+            val collectedEvents = async { result.session.events.toList() }
+
+            factory.engine.emitError(TextToSpeech.ERROR_SERVICE)
+
+            val error = (collectedEvents.await().single() as SpeechEvent.Failed).error
+            assertEquals(ProviderErrorCode.TTS_SERVICE_UNAVAILABLE, error.code)
+            assertEquals("ERROR_SERVICE", error.diagnosticCode)
         }
 
     @Test

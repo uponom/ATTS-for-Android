@@ -7,6 +7,7 @@ import com.example.multilingualttsreader.intake.SharedTextError
 import com.example.multilingualttsreader.intake.SharedTextResult
 import com.example.multilingualttsreader.speech.SpeechCoordinator
 import com.example.multilingualttsreader.speech.SpeechCoordinatorState
+import com.example.multilingualttsreader.speech.SpeechStartReason
 import com.example.multilingualttsreader.speech.provider.SpeechProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,6 +26,7 @@ data class SpeechPlaybackState(
     val playbackError: PlaybackError? = null,
     val receivedText: String? = null,
     val isAnalyzing: Boolean = false,
+    val lastDiagnostic: FailureDiagnostic? = null,
 )
 
 enum class PlaybackError {
@@ -37,7 +40,10 @@ class SpeechPlaybackController(
     private val scope: CoroutineScope,
     private val languageAnalyzer: LanguageAnalyzer = DeterministicLanguageAnalyzer(),
     private val fallbackSegmenter: DeterministicLanguageSegmenter = DeterministicLanguageSegmenter(),
+    private val diagnosticStore: FailureDiagnosticStore = InMemoryFailureDiagnosticStore(),
+    private val now: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
+    private val providerDescriptor = provider.descriptor
     private val coordinator = SpeechCoordinator(provider, scope)
     private val inputError = MutableStateFlow<SharedTextError?>(null)
     private val playbackError = MutableStateFlow<PlaybackError?>(null)
@@ -47,19 +53,55 @@ class SpeechPlaybackController(
     private var analysisJob: Job? = null
     private var closed = false
 
-    val state: StateFlow<SpeechPlaybackState> =
+    private val playbackState =
         combine(
             coordinator.state,
             inputError,
             playbackError,
             receivedText,
             isAnalyzing,
-            ::SpeechPlaybackState,
-        ).stateIn(
+        ) { speech, input, playback, text, analyzing ->
+            SpeechPlaybackState(
+                speech = speech,
+                inputError = input,
+                playbackError = playback,
+                receivedText = text,
+                isAnalyzing = analyzing,
+            )
+        }
+
+    val state: StateFlow<SpeechPlaybackState> =
+        combine(playbackState, diagnosticStore.latest) { playback, diagnostic ->
+            playback.copy(lastDiagnostic = diagnostic)
+        }.stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
             initialValue = SpeechPlaybackState(),
         )
+
+    init {
+        scope.launch {
+            coordinator.state
+                .distinctUntilChangedBy { coordinatorState ->
+                    coordinatorState.error to coordinatorState.startReason
+                }.collect { coordinatorState ->
+                    val error = coordinatorState.error ?: return@collect
+                    diagnosticStore.record(
+                        FailureDiagnostic(
+                            timestampEpochMillis = now(),
+                            providerId = providerDescriptor.id.value,
+                            providerName = providerDescriptor.displayName,
+                            errorCode = error.code,
+                            operation = error.operation,
+                            diagnosticCode = error.diagnosticCode,
+                            affectedLocales = error.affectedLocales,
+                            startReason = coordinatorState.startReason,
+                            recoveryAttempts = error.recoveryAttempts,
+                        ),
+                    )
+                }
+        }
+    }
 
     fun accept(result: SharedTextResult) {
         if (closed) return
@@ -99,6 +141,8 @@ class SpeechPlaybackController(
 
     fun toggleStopContinue() = coordinator.toggleStopContinue()
 
+    fun continueAfterAudioFocus() = coordinator.continueSpeech(SpeechStartReason.AUDIO_FOCUS_RECOVERY)
+
     fun stop() = coordinator.stop()
 
     fun reject(
@@ -123,6 +167,8 @@ class SpeechPlaybackController(
     fun setRate(rate: Float) {
         if (!closed) coordinator.setRate(rate)
     }
+
+    fun clearDiagnostic() = diagnosticStore.clear()
 
     override fun close() {
         if (closed) return

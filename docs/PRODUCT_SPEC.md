@@ -36,6 +36,12 @@ handle both a cold start and a new share delivered to the existing task.
     suppressing weak short language islands in either direction while
     retaining authoritative unique letters and sufficiently supported quoted
     or clause-bounded insertions. Latin ranges remain independent.
+15. Version 1.8 retries temporary Android TTS disconnections, recreates the
+    engine when a bounded retry fails, and continues from the retained source
+    position. Continue validates only locales present in unread ranges.
+16. Version 1.8 distinguishes missing language data, unsupported locales,
+    missing local voices, and temporary TTS service failures. The UI can show
+    and copy one sanitized last-failure record without shared text.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -63,6 +69,12 @@ history, and includes no app-owned telemetry or crash-reporting SDK. Shared
 text is not logged. Backups are disabled so a future credential design cannot
 accidentally inherit an unsafe backup policy.
 
+Version 1.8 persists at most one sanitized failure diagnostic. It contains the
+provider identity, operation, typed error, locale tags, start reason, recovery
+count, and timestamp, but no shared text, text offsets, stack trace, or secret.
+The next failure overwrites it; it expires automatically after seven days and
+can be cleared immediately from the UI.
+
 Version 1.6 declares only the normal foreground-service permissions required
 by Android for `mediaPlayback`. It does not request microphone, storage,
 contacts, accessibility, wake-lock, or notification runtime access. On Android
@@ -87,8 +99,8 @@ credentials nor network infrastructure.
 Accounts, synchronization, translation, OCR, history, a database, Accessibility
 Service, cloud TTS, voice selection, dynamic plugins,
 arbitrary HTTP adapters, app analytics, advertisements, a settings screen, and
-preference persistence are out of scope. Dark theme and silent emoji are fixed
-defaults until settings are implemented.
+user-setting persistence are out of scope. Dark theme and silent emoji are
+fixed defaults until settings are implemented.
 
 ## Manual device checklist
 
@@ -132,6 +144,14 @@ defaults until settings are implemented.
 - Share again while the Activity exists and while speech is active.
 - Exercise Stop/Continue, Replay, and rate changes during and after speech;
   confirm Continue and rate changes do not restart the complete document.
+- Interrupt playback briefly with another audio app or notification; confirm
+  automatic recovery retains the current position without a false missing-pack
+  error.
+- Stop inside the final single-language part of a mixed document and press
+  Continue; confirm a language used only in an already-read part does not block
+  playback.
+- Trigger or simulate a TTS error, expand `Technical details`, confirm the
+  copied diagnostic contains no shared text, then verify Clear removes it.
 - Recreate the Activity through rotation or another configuration change.
 - Kill and restart the process, confirming no automatic stale replay.
 - Remove or disable a required language/voice and verify the error.

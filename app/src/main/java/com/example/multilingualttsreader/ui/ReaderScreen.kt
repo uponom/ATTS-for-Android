@@ -1,5 +1,6 @@
 package com.example.multilingualttsreader.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,26 +18,33 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.multilingualttsreader.R
 import com.example.multilingualttsreader.config.AppDefaults
 import com.example.multilingualttsreader.intake.SharedTextError
+import com.example.multilingualttsreader.playback.FailureDiagnostic
 import com.example.multilingualttsreader.playback.PlaybackError
 import com.example.multilingualttsreader.speech.SpeechPhase
 import com.example.multilingualttsreader.speech.provider.ProviderError
 import com.example.multilingualttsreader.speech.provider.ProviderErrorCode
 import com.example.multilingualttsreader.speech.provider.ProviderWarning
 import com.example.multilingualttsreader.speech.provider.SpeechRequest
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -46,6 +54,7 @@ internal fun ReaderScreen(
     onStopContinue: () -> Unit,
     onReplay: () -> Unit,
     onRateChange: (Float) -> Unit,
+    onClearDiagnostic: () -> Unit,
 ) {
     val speech = state.speech
     val displayText = state.receivedText ?: speech.document?.originalText
@@ -62,7 +71,11 @@ internal fun ReaderScreen(
             )
             Spacer(Modifier.height(16.dp))
             if (displayText == null) {
-                EmptyReaderContent(state.inputError)
+                EmptyReaderContent(
+                    inputError = state.inputError,
+                    diagnostic = state.lastDiagnostic,
+                    onClearDiagnostic = onClearDiagnostic,
+                )
             } else {
                 Text(
                     text =
@@ -92,6 +105,13 @@ internal fun ReaderScreen(
                     providerError = speech.error,
                     warning = speech.warning,
                 )
+                state.lastDiagnostic?.let { diagnostic ->
+                    DiagnosticSection(
+                        diagnostic = diagnostic,
+                        initiallyExpanded = speech.error != null,
+                        onClear = onClearDiagnostic,
+                    )
+                }
                 RateControl(speech.rate, enabled = !state.isAnalyzing, onRateChange)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -131,7 +151,53 @@ internal fun ReaderScreen(
 
 @Composable
 @Suppress("FunctionName")
-private fun EmptyReaderContent(inputError: SharedTextError?) {
+private fun DiagnosticSection(
+    diagnostic: FailureDiagnostic,
+    initiallyExpanded: Boolean,
+    onClear: () -> Unit,
+) {
+    var expanded by remember(diagnostic.timestampEpochMillis) { mutableStateOf(initiallyExpanded) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    TextButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        Text(stringResource(if (expanded) R.string.hide_technical_details else R.string.technical_details))
+    }
+    if (expanded) {
+        Text(
+            text = diagnostic.asPlainText(),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(
+                            ClipEntry(ClipData.newPlainText("TTS diagnostics", diagnostic.asPlainText())),
+                        )
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.copy_diagnostics))
+            }
+            TextButton(onClick = onClear) {
+                Text(stringResource(R.string.clear_diagnostics))
+            }
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionName")
+private fun EmptyReaderContent(
+    inputError: SharedTextError?,
+    diagnostic: FailureDiagnostic?,
+    onClearDiagnostic: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
@@ -146,6 +212,13 @@ private fun EmptyReaderContent(inputError: SharedTextError?) {
                 text = inputErrorLabel(error),
                 modifier = Modifier.padding(top = 12.dp),
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+        diagnostic?.let {
+            DiagnosticSection(
+                diagnostic = it,
+                initiallyExpanded = false,
+                onClear = onClearDiagnostic,
             )
         }
     }
@@ -243,7 +316,9 @@ private fun providerErrorLabel(error: ProviderError): String {
     val resource =
         when (error.code) {
             ProviderErrorCode.INITIALIZATION_FAILED -> R.string.error_tts_initialization
-            ProviderErrorCode.LOCALE_UNAVAILABLE -> R.string.error_locale_unavailable
+            ProviderErrorCode.LANGUAGE_DATA_MISSING -> R.string.error_language_data_missing
+            ProviderErrorCode.LOCALE_NOT_SUPPORTED -> R.string.error_locale_not_supported
+            ProviderErrorCode.TTS_SERVICE_UNAVAILABLE -> R.string.error_tts_service_unavailable
             ProviderErrorCode.VOICE_UNAVAILABLE -> R.string.error_voice_unavailable
             ProviderErrorCode.REQUEST_REJECTED -> R.string.error_request_rejected
             ProviderErrorCode.SYNTHESIS_FAILED -> R.string.error_synthesis_failed
