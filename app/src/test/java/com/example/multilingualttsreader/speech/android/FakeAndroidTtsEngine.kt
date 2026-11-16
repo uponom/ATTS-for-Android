@@ -31,6 +31,7 @@ data class FakeSpokenItem(
     override val queueMode: Int,
     override val utteranceId: String,
     val language: Locale?,
+    val voiceId: String?,
 ) : FakeQueuedItem
 
 data class FakeSilentItem(
@@ -51,12 +52,15 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
     val languageAvailabilityResults = mutableMapOf<String, ArrayDeque<Int>>()
     val languageAvailabilityCalls = mutableMapOf<String, Int>()
     val setLanguageResults = mutableMapOf<String, Int>()
+    val setVoiceResults = mutableMapOf<String, Int>()
     val speakResults = ArrayDeque<Int>()
     val silentResults = ArrayDeque<Int>()
     val spokenItems = mutableListOf<FakeSpokenItem>()
     val silentItems = mutableListOf<FakeSilentItem>()
     val queuedItems = mutableListOf<FakeQueuedItem>()
     var currentLanguage: Locale? = null
+    var currentVoice: AndroidTtsVoice? = null
+    val selectedVoiceIds = mutableListOf<String>()
     var speechRate: Float? = null
     var setSpeechRateResult = TextToSpeech.SUCCESS
     var stopCount = 0
@@ -80,6 +84,13 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         return setLanguageResults[locale.toLanguageTag()] ?: TextToSpeech.LANG_COUNTRY_AVAILABLE
     }
 
+    override fun setVoice(voice: AndroidTtsVoice): Int {
+        selectedVoiceIds += voice.id
+        val result = setVoiceResults[voice.id] ?: TextToSpeech.SUCCESS
+        if (result == TextToSpeech.SUCCESS) currentVoice = voice
+        return result
+    }
+
     override fun setSpeechRate(rate: Float): Int {
         speechRate = rate
         return setSpeechRateResult
@@ -90,7 +101,7 @@ class FakeAndroidTtsEngine : AndroidTtsEngine {
         queueMode: Int,
         utteranceId: String,
     ): Int {
-        val item = FakeSpokenItem(text, queueMode, utteranceId, currentLanguage)
+        val item = FakeSpokenItem(text, queueMode, utteranceId, currentLanguage, currentVoice?.id)
         spokenItems += item
         queuedItems += item
         return speakResults.pollFirst() ?: TextToSpeech.SUCCESS

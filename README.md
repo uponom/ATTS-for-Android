@@ -63,19 +63,29 @@ temporary service failures now have separate messages. A collapsible technical
 details block stores only the latest sanitized failure for at most seven days;
 it never stores shared text and can be copied or cleared by the user.
 
+Version 1.9 hardens the local-only trust boundary. Every speech unit now uses
+an explicitly selected voice whose Android metadata says that it does not
+require a network connection; an absent or rejected local voice fails closed
+before text reaches synthesis. Shared input is limited to 100,000 UTF-16 code
+units and 20,000 script runs, language analysis runs off the main thread, and
+the deterministic passes and ML prediction cache are bounded. The build moves
+to API 37 and patched Gradle/AGP/Kotlin versions, locks resolved dependencies,
+verifies artifact checksums/signatures, and separates release signing from the
+repository.
+
 ## Requirements
 
 - JDK 17
-- Android SDK Platform 36
-- Android SDK Build Tools 36.0.0
+- Android SDK Platform 37.0
+- Android SDK Build Tools 37.0.0
 - Android platform-tools for device validation
 
 The repository contains a Gradle wrapper; a system Gradle installation is not
 required. Set `JAVA_HOME` and `ANDROID_SDK_ROOT` for your local installation.
 Do not commit `local.properties` or machine-specific SDK paths.
 
-The version 1.x build is pinned to Gradle 9.5.0, Android Gradle Plugin 9.3.1,
-Kotlin/Compose Compiler 2.3.21, Compose BOM 2026.06.00, compile/target SDK 36,
+The version 1.x build is pinned to Gradle 9.8.2, Android Gradle Plugin 9.5.1,
+Kotlin/Compose Compiler 2.4.21, Compose BOM 2026.06.00, compile/target SDK 37,
 minSdk 26, and bundled ML Kit Language Identification 17.0.6. Test-only tooling
 uses JUnit 4.13.2, Robolectric 4.16.1 on SDK 35, AndroidX Test JUnit 1.3.0,
 and AndroidX Test Runner 1.7.0 for the real-model device regression.
@@ -84,7 +94,7 @@ For a new command-line environment, install the required SDK components and
 point Gradle at the local JDK/SDK without adding a repository file:
 
 ```shell
-sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_SDK_ROOT=/path/to/android-sdk
 ```
@@ -102,6 +112,13 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 
 The debug APK is generated under `app/build/outputs/apk/debug/`.
 
+Dependency locking and strict dependency verification are enabled. A normal
+build must match `app/gradle.lockfile`, `settings-gradle.lockfile`, and the
+checksums/signing keys in `gradle/verification-metadata.xml` and
+`gradle/verification-keyring.keys`. Dependency updates must regenerate and
+review those files explicitly; Gradle must never be allowed to silently accept
+new artifacts.
+
 Unit tests include pure JVM analysis/coordinator tests and Robolectric tests for
 Android Intent, `LocaleSpan`, TTS-provider, Activity, and ViewModel behavior.
 No emulator is needed for these checks. With a connected device, install the
@@ -118,9 +135,12 @@ the required language data. Use Android's Share action from another app and
 select Multilingual TTS Reader. The complete manual checklist is in
 [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md#manual-device-checklist).
 
-Android TTS engines vary in their support for `LocaleSpan`. Version 1.5 keeps
+Android TTS engines vary in their support for `LocaleSpan`. Version 1.9 keeps
 the exact spans but also speaks locale-homogeneous ranges sequentially and calls
-`setLanguage()` before each range. Automated tests verify that switching, and
+`setLanguage()` before each range. It then resolves and calls `setVoice()` with
+a voice that the engine reports as local; an empty inventory, missing local
+voice, or rejected selection stops before synthesis. Automated tests verify
+that switching, and
 six Android 12 device tests exercise the real bundled ML model for English
 technical phrases, Russian and Ukrainian sentence consistency, the reported
 `... о которой просили многие игроки` case, and a quoted `перша мова`
@@ -129,11 +149,12 @@ audio playback.
 
 If a required voice is missing, install the corresponding offline language
 data for the selected TTS engine. Voice quality and any residual pause at a
-language boundary can still differ between engines. Android `setLanguage()`
-selects the engine's default voice for that locale, so a single consistent
-timbre across Russian, Ukrainian, English, and German cannot be guaranteed by
-the platform provider. That requires a future provider exposing one true
-multilingual voice, such as an eligible BYOK cloud voice.
+language boundary can still differ between engines. The app chooses a
+deterministic local voice for each locale, but Android exposes no portable
+cross-locale voice identity, so a single consistent timbre across Russian,
+Ukrainian, English, and German cannot be guaranteed by the platform provider.
+That requires a future provider exposing one true multilingual voice, such as
+an eligible BYOK cloud voice.
 
 If Android TTS is interrupted temporarily, version 1.8 retries the language
 check after 200 ms and, if necessary, recreates the engine after another 500
@@ -164,9 +185,28 @@ Then use Stop/Continue and Replay from the foreground-service notification.
 Repeat after swiping the Activity from Recents. Force-stop the app separately
 and verify that speech ends and is not restored, which is intentional.
 
+## Release signing
+
+The application ID is `io.github.uponom.multilingualttsreader`; Kotlin source
+packages remain an internal implementation detail. Debug builds use Android's
+normal debug key. A distributable release is intentionally blocked unless all
+four signing values are supplied from the environment:
+
+```shell
+# Inject ATTS_RELEASE_STORE_FILE, ATTS_RELEASE_STORE_PASSWORD,
+# ATTS_RELEASE_KEY_ALIAS, and ATTS_RELEASE_KEY_PASSWORD from the CI secret store.
+./gradlew bundleRelease
+```
+
+Never put those values, the keystore, or signing output into Git, Gradle
+properties, command history, logs, or diagnostics. Prefer a dedicated upload
+key protected by the release environment and Google Play App Signing for the
+app-signing key. Back up both the key and recovery material outside the source
+repository. See [`docs/RELEASE_SECURITY.md`](docs/RELEASE_SECURITY.md).
+
 ## Privacy
 
-Version 1.8 has no Internet permission, accounts, app analytics, crash
+Version 1.9 has no Internet permission, accounts, app analytics, crash
 reporting, database, or cloud provider. It does not log shared text. The
 bundled ML Kit model processes input text on-device. [Google documents](https://developers.google.com/ml-kit/terms)
 that the SDK can collect diagnostic/utilization metrics, including identified

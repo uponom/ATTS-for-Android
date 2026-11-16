@@ -51,6 +51,29 @@ class SharedTextExtractorTest {
         )
     }
 
+    @Test
+    fun `accepts the exact UTF-16 limit and rejects the next code unit`() {
+        val limited = SharedTextExtractor(SharedTextValidator(maxUtf16Length = 5, maxScriptRuns = 10))
+        val exactLimit = "abcde"
+
+        val accepted = limited.extract(envelope(SharedTextExtra.Value(exactLimit)))
+        val rejected = limited.extract(envelope(SharedTextExtra.Value("abcdef")))
+
+        assertEquals(SharedTextResult.Valid(exactLimit), accepted)
+        assertEquals(SharedTextResult.Invalid(SharedTextError.TEXT_TOO_LARGE), rejected)
+    }
+
+    @Test
+    fun `rejects adversarial script transitions without changing accepted text`() {
+        val limited = SharedTextExtractor(SharedTextValidator(maxUtf16Length = 100, maxScriptRuns = 3))
+        val rejected = limited.extract(envelope(SharedTextExtra.Value("aбaб")))
+        val acceptedText = "aбa"
+        val accepted = limited.extract(envelope(SharedTextExtra.Value(acceptedText)))
+
+        assertEquals(SharedTextResult.Invalid(SharedTextError.TEXT_TOO_COMPLEX), rejected)
+        assertEquals(SharedTextResult.Valid(acceptedText), accepted)
+    }
+
     private fun envelope(extra: SharedTextExtra) =
         SharedTextEnvelope(
             action = ShareContract.ACTION_SEND,

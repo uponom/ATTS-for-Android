@@ -42,6 +42,8 @@ interface AndroidTtsEngine {
 
     fun setLanguage(locale: Locale): Int
 
+    fun setVoice(voice: AndroidTtsVoice): Int
+
     fun setSpeechRate(rate: Float): Int
 
     fun speak(
@@ -128,6 +130,15 @@ private class PlatformAndroidTtsEngine(
     override fun isLanguageAvailable(locale: Locale): Int = textToSpeech.isLanguageAvailable(locale)
 
     override fun setLanguage(locale: Locale): Int = textToSpeech.setLanguage(locale)
+
+    override fun setVoice(voice: AndroidTtsVoice): Int {
+        val platformVoice =
+            textToSpeech.voices
+                ?.firstOrNull { candidate ->
+                    candidate.name == voice.id && !candidate.isNetworkConnectionRequired
+                } ?: return TextToSpeech.ERROR
+        return textToSpeech.setVoice(platformVoice)
+    }
 
     override fun setSpeechRate(rate: Float): Int = textToSpeech.setSpeechRate(rate)
 

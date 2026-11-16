@@ -15,7 +15,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,6 +149,42 @@ class AndroidTextToSpeechProviderTest {
                 ProviderErrorCode.VOICE_UNAVAILABLE,
                 (availability as ProviderAvailability.Unavailable).error.code,
             )
+        }
+
+    @Test
+    fun `selects an explicit local voice before every speech range`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            val provider = AndroidTextToSpeechProvider(factory)
+            val source = "Русский English снова für"
+            val request = SpeechRequest(segmenter.segment(source), 1f)
+
+            val result = provider.start(request)
+
+            assertTrue(result is ProviderStartResult.Started)
+            assertEquals(
+                request.document.segments.map { segment -> "voice-${segment.locale.value}" },
+                factory.engine.spokenItems.map(FakeSpokenItem::voiceId),
+            )
+            assertEquals(
+                factory.engine.spokenItems.map(FakeSpokenItem::voiceId),
+                factory.engine.selectedVoiceIds,
+            )
+        }
+
+    @Test
+    fun `fails closed when the verified local voice cannot be selected`() =
+        runTest {
+            val factory = FakeAndroidTtsEngineFactory()
+            factory.engine.setVoiceResults["voice-en-US"] = TextToSpeech.ERROR
+            val provider = AndroidTextToSpeechProvider(factory)
+
+            val result = provider.start(SpeechRequest(segmenter.segment("Hello"), 1f))
+
+            val error = (result as ProviderStartResult.Failed).error
+            assertEquals(ProviderErrorCode.VOICE_UNAVAILABLE, error.code)
+            assertEquals("SET_LOCAL_VOICE_REJECTED", error.diagnosticCode)
+            assertTrue(factory.engine.spokenItems.isEmpty())
         }
 
     @Test
@@ -471,7 +506,7 @@ class AndroidTextToSpeechProviderTest {
         }
 
     @Test
-    fun `empty voice inventory relies on language availability`() =
+    fun `empty voice inventory fails closed`() =
         runTest {
             val factory = FakeAndroidTtsEngineFactory()
             factory.engine.voices = emptyList()
@@ -479,9 +514,10 @@ class AndroidTextToSpeechProviderTest {
 
             val availability = provider.prepare(SupportedLocales.all)
 
-            assertTrue(availability is ProviderAvailability.Available)
-            assertTrue((availability as ProviderAvailability.Available).voices.isEmpty())
-            assertFalse(availability.supportedLocales.isEmpty())
+            val error = (availability as ProviderAvailability.Unavailable).error
+            assertEquals(ProviderErrorCode.VOICE_UNAVAILABLE, error.code)
+            assertEquals("VOICE_INVENTORY_EMPTY", error.diagnosticCode)
+            assertEquals(SupportedLocales.all, error.affectedLocales)
         }
 
     @Test

@@ -308,6 +308,8 @@ private fun inputErrorLabel(error: SharedTextError): String =
             SharedTextError.MISSING_TEXT -> R.string.error_missing_text
             SharedTextError.INVALID_TEXT_TYPE -> R.string.error_invalid_text
             SharedTextError.EMPTY_TEXT -> R.string.error_empty_text
+            SharedTextError.TEXT_TOO_LARGE -> R.string.error_text_too_large
+            SharedTextError.TEXT_TOO_COMPLEX -> R.string.error_text_too_complex
         },
     )
 

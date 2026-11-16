@@ -13,11 +13,13 @@ class MlLanguageAnalyzer(
     private val detector: LanguageDetector,
     private val fallback: DeterministicLanguageSegmenter = DeterministicLanguageSegmenter(),
     private val minimumConfidence: Float = DEFAULT_MINIMUM_CONFIDENCE,
+    private val maxPredictionCacheEntries: Int = DEFAULT_MAX_PREDICTION_CACHE_ENTRIES,
 ) : LanguageAnalyzer {
     private val cyrillicDecoder = CyrillicSequenceDecoder()
 
     init {
         require(minimumConfidence in 0f..1f) { "ML confidence threshold must be between zero and one" }
+        require(maxPredictionCacheEntries > 0) { "ML prediction-cache limit must be positive" }
     }
 
     override suspend fun analyze(text: String): SpeechDocument {
@@ -77,7 +79,11 @@ class MlLanguageAnalyzer(
         val cacheKey = sample.lowercase()
         val predictions =
             predictionCache[cacheKey]
-                ?: detector.identifyPossibleLanguages(sample).also { predictionCache[cacheKey] = it }
+                ?: if (predictionCache.size >= maxPredictionCacheEntries) {
+                    return null
+                } else {
+                    detector.identifyPossibleLanguages(sample).also { predictionCache[cacheKey] = it }
+                }
         val scores = mutableMapOf<LocaleTag, Float>()
         predictions.forEach { prediction ->
             val locale = localeFor(prediction.languageTag, script) ?: return@forEach
@@ -157,11 +163,26 @@ class MlLanguageAnalyzer(
         document: SpeechDocument,
         offset: Int,
     ): Decision {
-        val segment = document.segments.first { offset in it.range.start until it.range.end }
+        var low = 0
+        var high = document.segments.lastIndex
+        var segment: SpeechSegment? = null
+        while (low <= high) {
+            val middle = (low + high).ushr(1)
+            val candidate = document.segments[middle]
+            when {
+                offset < candidate.range.start -> high = middle - 1
+                offset >= candidate.range.end -> low = middle + 1
+                else -> {
+                    segment = candidate
+                    break
+                }
+            }
+        }
+        val resolved = checkNotNull(segment) { "Fallback segments do not cover the requested offset" }
         return Decision(
-            locale = segment.locale,
-            confidence = segment.confidence,
-            reasons = segment.reasons + DetectionReason.ML_FALLBACK,
+            locale = resolved.locale,
+            confidence = resolved.confidence,
+            reasons = resolved.reasons + DetectionReason.ML_FALLBACK,
         )
     }
 
@@ -206,23 +227,34 @@ class MlLanguageAnalyzer(
         }
 
     private fun resolveNeutralTokens(tokens: List<Token>) {
+        val nearestRight = arrayOfNulls<Decision>(tokens.size)
+        var next: Decision? = null
+        for (index in tokens.lastIndex downTo 0) {
+            val token = tokens[index]
+            nearestRight[index] = next
+            if (token.script != ScriptGroup.NEUTRAL) next = token.decision
+        }
+        var previous: Decision? = null
         tokens.forEachIndexed { index, token ->
-            if (token.script != ScriptGroup.NEUTRAL) return@forEachIndexed
-            val previous = (index - 1 downTo 0).firstNotNullOfOrNull { tokens[it].decision }
-            val next = (index + 1 until tokens.size).firstNotNullOfOrNull { tokens[it].decision }
-            val inherited = previous ?: next ?: defaultEnglishDecision()
+            if (token.script != ScriptGroup.NEUTRAL) {
+                previous = token.decision
+                return@forEachIndexed
+            }
+            val following = nearestRight[index]
+            val inherited = previous ?: following ?: defaultEnglishDecision()
             token.decision =
                 inherited.copy(
                     confidence = DetectionConfidence.LOW,
                     reasons =
                         setOf(
-                            if (previous != null || next != null) {
+                            if (previous != null || following != null) {
                                 DetectionReason.NEUTRAL_INHERITED
                             } else {
                                 DetectionReason.DEFAULT_ENGLISH
                             },
                         ),
                 )
+            previous = token.decision
         }
     }
 
@@ -448,6 +480,7 @@ class MlLanguageAnalyzer(
         const val MEDIUM_CONFIDENCE = 0.5f
         const val HIGH_CONFIDENCE = 0.75f
         const val CONTEXT_RADIUS = 2
+        const val DEFAULT_MAX_PREDICTION_CACHE_ENTRIES = 2_048
         const val TOKEN_ML_WEIGHT = 3f
         const val DETERMINISTIC_WORD_WEIGHT = 1f
         const val FALLBACK_WEIGHT = 0.25f

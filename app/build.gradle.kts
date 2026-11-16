@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.dsl.LockMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,18 +7,49 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+val releaseStoreFile = providers.environmentVariable("ATTS_RELEASE_STORE_FILE")
+val releaseStorePassword = providers.environmentVariable("ATTS_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = providers.environmentVariable("ATTS_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = providers.environmentVariable("ATTS_RELEASE_KEY_PASSWORD")
+val releaseSigningInputs =
+    listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+val configuredReleaseSigningInputs = releaseSigningInputs.count { it.isPresent }
+check(configuredReleaseSigningInputs == 0 || configuredReleaseSigningInputs == releaseSigningInputs.size) {
+    "Release signing requires all ATTS_RELEASE_* environment variables or none of them"
+}
+val releaseSigningConfigured = configuredReleaseSigningInputs == releaseSigningInputs.size
+
 android {
     namespace = "com.example.multilingualttsreader"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.multilingualttsreader"
+        applicationId = "io.github.uponom.multilingualttsreader"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 9
-        versionName = "1.8"
+        targetSdk = 37
+        versionCode = 10
+        versionName = "1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(checkNotNull(releaseStoreFile.orNull))
+                storePassword = checkNotNull(releaseStorePassword.orNull)
+                keyAlias = checkNotNull(releaseKeyAlias.orNull)
+                keyPassword = checkNotNull(releaseKeyPassword.orNull)
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {
@@ -33,6 +65,29 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+}
+
+val verifyReleaseSigning =
+    tasks.register("verifyReleaseSigning") {
+        group = "verification"
+        description = "Fails when a distributable release is requested without external signing credentials."
+        doLast {
+            check(releaseSigningConfigured) {
+                "Release packaging requires ATTS_RELEASE_STORE_FILE, ATTS_RELEASE_STORE_PASSWORD, " +
+                    "ATTS_RELEASE_KEY_ALIAS, and ATTS_RELEASE_KEY_PASSWORD"
+            }
+        }
+    }
+
+tasks.configureEach {
+    if (name == "packageRelease" || name == "bundleRelease") {
+        dependsOn(verifyReleaseSigning)
+    }
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
 }
 
 kotlin {

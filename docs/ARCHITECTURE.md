@@ -20,10 +20,13 @@ contiguous, and cover the whole string. Text is never reconstructed from
 tokens. Semantic segment types are intentionally omitted because version 1 has
 no consumer for them.
 
-The normalization stage validates blank input and otherwise returns the same
-string reference. Android offsets and `LocaleSpan` use UTF-16 indices, so the
-analyzer and chunker use the same coordinate system and avoid splitting a
-surrogate pair.
+The intake stage rejects blank input, input longer than 100,000 UTF-16 code
+units, and input containing more than 20,000 Cyrillic/Latin/neutral script
+runs. It checks the `CharSequence` length before creating a `String` and repeats
+validation at the service-command boundary. Accepted characters are copied
+exactly without trimming, normalization, or reconstruction. Android offsets
+and `LocaleSpan` use UTF-16 indices, so the analyzer and chunker use the same
+coordinate system and avoid splitting a surrogate pair.
 
 ## Hybrid language analysis
 
@@ -39,7 +42,11 @@ Version 1.2 keeps these rules as the deterministic fallback and adds an
 asynchronous `LanguageAnalyzer`. `MlLanguageAnalyzer` sends individual lexical
 ranges to the replaceable `LanguageDetector`, accepts only `ru`/`uk` for
 Cyrillic and `en`/`de` for Latin, applies a 0.35 confidence threshold, caches
-repeated samples, and uses nearby same-script context for any unresolved token.
+repeated samples up to 2,048 distinct entries per analysis, and uses nearby
+same-script context for any unresolved token. Once that bound is reached,
+uncached samples use deterministic fallback rather than increasing memory or
+model calls. The complete analysis runs on one limited-parallelism background
+dispatcher; service/UI state remains main-thread confined.
 The phrase retry added in version 1.3 gives terms such as `Share Sheet` more
 evidence without submitting a mixed-script sentence. Strong Ukrainian,
 Russian, and German characters remain authoritative. Neutral ranges and
@@ -76,7 +83,11 @@ The bundled model avoids a first-use model download and works offline. ML Kit
 assumes each submitted string has one language and cannot directly segment a
 mixed sentence, which is why range tokenization remains application-owned. A
 detector exception, unsupported result, or low confidence never blocks speech;
-the existing deterministic document supplies the fallback decision.
+the existing deterministic document supplies the fallback decision. Nearest
+same-script and neutral-context lookups are precomputed with forward and reverse
+passes rather than repeated list scans. This keeps adversarially alternating,
+limit-sized input linear in the number of script runs outside the bounded ML
+calls.
 
 ## Provider boundary
 
@@ -102,8 +113,10 @@ therefore reach the UI as distinct typed errors without exposing source text.
 The chunker uses the engine maximum and prefers paragraph, line, sentence, then
 whitespace boundaries. Within each size-limited chunk, version 1.4 creates
 locale-homogeneous playback units at the existing `SpeechSegment` boundaries.
-Before each unit it calls `setLanguage()` explicitly, then renders the unit as
-a `SpannableString` with its exact rebased `LocaleSpan`. All units are submitted
+Before each unit it calls `setLanguage()` explicitly and then `setVoice()` with
+the exact preflighted voice whose Android metadata reports
+`isNetworkConnectionRequired == false`. It then renders the unit as a
+`SpannableString` with its exact rebased `LocaleSpan`. All units are submitted
 before playback begins: the first uses `QUEUE_FLUSH` and the rest use
 `QUEUE_ADD`. Android therefore owns the ordered queue and the app no longer
 waits for an `onDone` round trip before submitting the next language. Required
@@ -135,11 +148,18 @@ performs one final preflight. A `setLanguage` failure after a successful
 preflight follows the same bounded recovery path. Missing language data and a
 single unsupported locale are not hidden by retry or fallback.
 
-Android `TextToSpeech.setLanguage()` selects the engine's default voice for the
-requested locale. The platform voice model does not expose a portable promise
-that one voice identity covers all four locales, so explicit switching can also
-change timbre. Keeping one persona while changing language is a capability for
-a future provider with a true multilingual voice; it cannot be claimed or
+An empty voice inventory, absence of a locale-matching local voice, or rejection
+of the selected local voice is terminal and occurs before `speak()`. This is a
+fail-closed policy: the provider does not silently fall back to an engine
+default that might require network access. The Android TTS engine is an
+external process selected by the device owner, so its implementation remains a
+platform trust boundary; the app can enforce advertised metadata and call
+ordering but cannot prove how a malicious or defective engine handles text.
+
+The platform voice model does not expose a portable promise that one voice
+identity covers all four locales, so explicit switching can also change
+timbre. Keeping one persona while changing language is a capability for a
+future provider with a true multilingual voice; it cannot be claimed or
 reliably emulated by the current Android provider.
 
 ## Speech semantics for punctuation and numbers
@@ -258,6 +278,16 @@ retention behavior. There is no dynamic code loading, generic request builder,
 or developer-owned API key.
 
 ## Dependency decisions
+
+The build targets API 37 with Gradle 9.8.2, Android Gradle Plugin 9.5.1, and
+Kotlin 2.4.21. The Gradle distribution has a pinned SHA-256 checksum. Strict
+dependency locks cover the application configurations and settings catalog;
+strict verification records dependency checksums and public signing keys. A
+dependency update is therefore an explicit reviewed repository change rather
+than dynamic version drift. Release signing uses an external dedicated upload
+keystore supplied through environment variables, and release packaging is
+blocked when the complete signing configuration is absent. No private signing
+key or password belongs in the source tree.
 
 - AndroidX Activity, Lifecycle, and Compose implement the minimal UI and
   retained state without a DI or navigation framework.

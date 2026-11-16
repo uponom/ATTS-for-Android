@@ -42,6 +42,15 @@ handle both a cold start and a new share delivered to the existing task.
 16. Version 1.8 distinguishes missing language data, unsupported locales,
     missing local voices, and temporary TTS service failures. The UI can show
     and copy one sanitized last-failure record without shared text.
+17. Version 1.9 accepts at most 100,000 UTF-16 code units and 20,000
+    Cyrillic/Latin/neutral script runs. Oversized or pathologically alternating
+    input is rejected with a text-free message before language analysis.
+18. Version 1.9 performs language analysis on a bounded background dispatcher,
+    limits the per-analysis ML prediction cache to 2,048 samples, and uses
+    linear-time contextual lookups while preserving exact accepted text.
+19. Version 1.9 explicitly selects a non-network Android voice for every speech
+    unit. If the engine cannot enumerate or accept such a voice, playback fails
+    closed before any shared text is submitted to synthesis.
 
 Changing the rate while speaking restarts synthesis at the most recent source
 range reported by the provider and uses the selected rate. Stop retains that
@@ -75,6 +84,13 @@ count, and timestamp, but no shared text, text offsets, stack trace, or secret.
 The next failure overwrites it; it expires automatically after seven days and
 can be cleared immediately from the UI.
 
+Version 1.9 bounds untrusted shared input before analysis and repeats the same
+validation at the foreground-service command boundary. Accepted input is not
+trimmed, normalized, or reconstructed. The Android provider relies only on
+voices whose platform metadata says that no network connection is required;
+the installed TTS engine is still an external Android component and must be
+chosen and trusted by the device owner.
+
 Version 1.6 declares only the normal foreground-service permissions required
 by Android for `mediaPlayback`. It does not request microphone, storage,
 contacts, accessibility, wake-lock, or notification runtime access. On Android
@@ -97,10 +113,11 @@ credentials nor network infrastructure.
 ## Non-goals
 
 Accounts, synchronization, translation, OCR, history, a database, Accessibility
-Service, cloud TTS, voice selection, dynamic plugins,
+Service, cloud TTS, user-selectable voice configuration, dynamic plugins,
 arbitrary HTTP adapters, app analytics, advertisements, a settings screen, and
 user-setting persistence are out of scope. Dark theme and silent emoji are
-fixed defaults until settings are implemented.
+fixed defaults until settings are implemented. Automatic local-voice selection
+is a security control, not a user-facing voice feature.
 
 ## Manual device checklist
 
@@ -132,6 +149,10 @@ fixed defaults until settings are implemented.
 - Read a real Russian/Ukrainian quotation separated by quotes, a colon, or a
   long dash and confirm that a strongly supported insertion can still switch.
 - Share text longer than the TTS engine input limit and confirm ordered speech.
+- Share exactly 100,000 UTF-16 code units and confirm it is accepted unchanged;
+  share 100,001 and confirm it is rejected without synthesis or text leakage.
+- Use an engine/locale with only network voices (or simulate one) and confirm
+  playback fails before the engine receives shared text.
 - Share a text long enough to play for at least two minutes, turn the screen
   off, wait at least one minute, and confirm speech continues uninterrupted.
 - While the screen is off, use the notification action to Stop; then Continue

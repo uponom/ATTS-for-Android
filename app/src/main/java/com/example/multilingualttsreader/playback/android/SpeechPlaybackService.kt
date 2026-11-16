@@ -17,6 +17,7 @@ import com.example.multilingualttsreader.analysis.MlLanguageAnalyzer
 import com.example.multilingualttsreader.analysis.mlkit.MlKitLanguageDetector
 import com.example.multilingualttsreader.intake.SharedTextError
 import com.example.multilingualttsreader.intake.SharedTextResult
+import com.example.multilingualttsreader.intake.SharedTextValidator
 import com.example.multilingualttsreader.playback.PlaybackError
 import com.example.multilingualttsreader.playback.SpeechPlaybackController
 import com.example.multilingualttsreader.playback.SpeechPlaybackState
@@ -39,6 +40,7 @@ open class SpeechPlaybackService : Service() {
     private var isForeground = false
     private var foregroundStartPending = false
     private var resumeAfterTransientFocusLoss = false
+    private val sharedTextValidator = SharedTextValidator()
 
     override fun onCreate() {
         super.onCreate()
@@ -77,11 +79,8 @@ open class SpeechPlaybackService : Service() {
                 enterForeground(controller.state.value)
                 val text = intent.safeTextExtra()
                 val result =
-                    when {
-                        text == null -> SharedTextResult.Invalid(SharedTextError.MISSING_TEXT)
-                        text.isBlank() -> SharedTextResult.Invalid(SharedTextError.EMPTY_TEXT)
-                        else -> SharedTextResult.Valid(text)
-                    }
+                    text?.let(sharedTextValidator::validate)
+                        ?: SharedTextResult.Invalid(SharedTextError.MISSING_TEXT)
                 if (result is SharedTextResult.Valid && !audioFocus.request()) {
                     controller.reject(result, PlaybackError.AUDIO_FOCUS_UNAVAILABLE)
                 } else {
@@ -293,12 +292,12 @@ open class SpeechPlaybackService : Service() {
     }
 
     companion object {
-        const val ACTION_SPEAK = "com.example.multilingualttsreader.action.SPEAK"
+        const val ACTION_SPEAK = "io.github.uponom.multilingualttsreader.action.SPEAK"
         const val ACTION_TOGGLE_STOP_CONTINUE =
-            "com.example.multilingualttsreader.action.TOGGLE_STOP_CONTINUE"
-        const val ACTION_REPLAY = "com.example.multilingualttsreader.action.REPLAY"
-        const val ACTION_STOP = "com.example.multilingualttsreader.action.STOP"
-        const val EXTRA_TEXT = "com.example.multilingualttsreader.extra.TEXT"
+            "io.github.uponom.multilingualttsreader.action.TOGGLE_STOP_CONTINUE"
+        const val ACTION_REPLAY = "io.github.uponom.multilingualttsreader.action.REPLAY"
+        const val ACTION_STOP = "io.github.uponom.multilingualttsreader.action.STOP"
+        const val EXTRA_TEXT = "io.github.uponom.multilingualttsreader.extra.TEXT"
         const val NOTIFICATION_CHANNEL_ID = "speech_playback"
         const val NOTIFICATION_ID = 1001
     }

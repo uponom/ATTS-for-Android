@@ -56,6 +56,7 @@ class AndroidTextToSpeechProvider(
     private var closed = false
     private val verifiedLocales = linkedSetOf<LocaleTag>()
     private var cachedVoices = emptyList<ProviderVoice>()
+    private val selectedLocalVoices = linkedMapOf<LocaleTag, AndroidTtsVoice>()
 
     override suspend fun prepare(requestedLocales: Set<LocaleTag>): ProviderAvailability = prepareWithRecovery(requestedLocales)
 
@@ -201,24 +202,24 @@ class AndroidTextToSpeechProvider(
 
         val allVoices = initializedEngine.voices
         val localVoices = allVoices.filterNot(AndroidTtsVoice::requiresNetwork)
-        if (allVoices.isNotEmpty()) {
-            val missingVoices =
-                requestedLocales.filterTo(linkedSetOf()) { requested ->
-                    localVoices.none { voice -> voice.locale.matches(requested.toJavaLocale()) }
-                }
-            if (missingVoices.isNotEmpty()) {
-                return PreparationAttempt.Failed(
-                    ProviderError(
-                        code = ProviderErrorCode.VOICE_UNAVAILABLE,
-                        affectedLocales = missingVoices,
-                        operation = ProviderOperation.VOICE_CHECK,
-                        diagnosticCode = "LOCAL_VOICE_MISSING",
-                    ),
-                )
+        val selectedVoices =
+            requestedLocales.mapNotNull { requested ->
+                selectLocalVoice(localVoices, requested)?.let { requested to it }
             }
+        val missingVoices = requestedLocales - selectedVoices.mapTo(linkedSetOf(), Pair<LocaleTag, AndroidTtsVoice>::first)
+        if (missingVoices.isNotEmpty()) {
+            return PreparationAttempt.Failed(
+                ProviderError(
+                    code = ProviderErrorCode.VOICE_UNAVAILABLE,
+                    affectedLocales = missingVoices,
+                    operation = ProviderOperation.VOICE_CHECK,
+                    diagnosticCode = if (allVoices.isEmpty()) "VOICE_INVENTORY_EMPTY" else "LOCAL_VOICE_MISSING",
+                ),
+            )
         }
 
         verifiedLocales += requestedLocales
+        selectedLocalVoices.putAll(selectedVoices)
         cachedVoices = localVoices.mapNotNull { voice -> voice.toProviderVoiceOrNull() }
         return PreparationAttempt.Available(
             ProviderAvailability.Available(
@@ -232,6 +233,14 @@ class AndroidTextToSpeechProvider(
         val initializedEngine =
             initializedEngine()
                 ?: return ProviderStartResult.Failed(initializationError())
+        val requestedLocales = request.remainingLocales()
+        when (val preparation = prepareOnce(initializedEngine, requestedLocales, forceRefresh = false)) {
+            is PreparationAttempt.Available -> Unit
+            is PreparationAttempt.Failed -> return ProviderStartResult.Failed(preparation.error)
+            is PreparationAttempt.TransientFailure -> {
+                return ProviderStartResult.Failed(serviceUnavailableError(preparation.locales, 0))
+            }
+        }
         activeSession?.stop()
         if (initializedEngine.setSpeechRate(request.rate) != TextToSpeech.SUCCESS) {
             return ProviderStartResult.Failed(
@@ -258,6 +267,7 @@ class AndroidTextToSpeechProvider(
                 engine = initializedEngine,
                 renderer = renderer,
                 languageError = ::languageError,
+                localVoices = selectedLocalVoices.toMap(),
                 onTerminal = { terminalSession ->
                     if (activeSession === terminalSession) activeSession = null
                 },
@@ -287,6 +297,7 @@ class AndroidTextToSpeechProvider(
         engine = null
         verifiedLocales.clear()
         cachedVoices = emptyList()
+        selectedLocalVoices.clear()
     }
 
     private suspend fun initializedEngine(): AndroidTtsEngine? {
@@ -374,6 +385,20 @@ class AndroidTextToSpeechProvider(
     private fun Locale.matches(requested: Locale): Boolean =
         language == requested.language && (country.isEmpty() || country == requested.country)
 
+    private fun selectLocalVoice(
+        localVoices: List<AndroidTtsVoice>,
+        requested: LocaleTag,
+    ): AndroidTtsVoice? {
+        val requestedLocale = requested.toJavaLocale()
+        return localVoices
+            .asSequence()
+            .filter { voice -> voice.locale.matches(requestedLocale) }
+            .sortedWith(
+                compareByDescending<AndroidTtsVoice> { voice -> voice.locale.country == requestedLocale.country }
+                    .thenBy(AndroidTtsVoice::id),
+            ).firstOrNull()
+    }
+
     private fun AndroidTtsVoice.toProviderVoiceOrNull(): ProviderVoice? =
         runCatching {
             ProviderVoice(
@@ -441,6 +466,7 @@ private class AndroidTtsSession(
     private val engine: AndroidTtsEngine,
     renderer: AndroidTtsRenderer,
     private val languageError: (LocaleTag, Int) -> ProviderError,
+    private val localVoices: Map<LocaleTag, AndroidTtsVoice>,
     private val onTerminal: (AndroidTtsSession) -> Unit,
 ) : SpeechSession,
     AndroidTtsProgressListener {
@@ -573,6 +599,12 @@ private class AndroidTtsSession(
         if (languageResult < TextToSpeech.LANG_AVAILABLE) {
             return languageError(rendered.dominantLocale, languageResult)
         }
+        val localVoice =
+            localVoices[rendered.dominantLocale]
+                ?: return localVoiceError(rendered.dominantLocale, "LOCAL_VOICE_NOT_PREPARED")
+        if (engine.setVoice(localVoice) != TextToSpeech.SUCCESS) {
+            return localVoiceError(rendered.dominantLocale, "SET_LOCAL_VOICE_REJECTED")
+        }
         if (engine.speak(rendered.spannedText, queueMode, utteranceId) == TextToSpeech.SUCCESS) return null
         if (!degradedWarningSent) {
             degradedWarningSent = true
@@ -589,6 +621,17 @@ private class AndroidTtsSession(
             )
         }
     }
+
+    private fun localVoiceError(
+        locale: LocaleTag,
+        diagnosticCode: String,
+    ): ProviderError =
+        ProviderError(
+            code = ProviderErrorCode.VOICE_UNAVAILABLE,
+            affectedLocales = setOf(locale),
+            operation = ProviderOperation.START,
+            diagnosticCode = diagnosticCode,
+        )
 
     private fun complete() {
         terminal = true

@@ -25,6 +25,7 @@ internal class TestSpeechPlaybackClient(
             provider = provider,
             scope = scope,
             languageAnalyzer = languageAnalyzer,
+            analysisDispatcher = Dispatchers.Main.immediate,
         )
     var closeCount = 0
         private set

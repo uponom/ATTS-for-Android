@@ -10,7 +10,9 @@ import com.example.multilingualttsreader.speech.SpeechCoordinatorState
 import com.example.multilingualttsreader.speech.SpeechStartReason
 import com.example.multilingualttsreader.speech.provider.SpeechProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SpeechPlaybackState(
     val speech: SpeechCoordinatorState = SpeechCoordinatorState(),
@@ -42,6 +45,7 @@ class SpeechPlaybackController(
     private val fallbackSegmenter: DeterministicLanguageSegmenter = DeterministicLanguageSegmenter(),
     private val diagnosticStore: FailureDiagnosticStore = InMemoryFailureDiagnosticStore(),
     private val now: () -> Long = System::currentTimeMillis,
+    private val analysisDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) : AutoCloseable {
     private val providerDescriptor = provider.descriptor
     private val coordinator = SpeechCoordinator(provider, scope)
@@ -125,11 +129,15 @@ class SpeechPlaybackController(
                     scope.launch {
                         val document =
                             try {
-                                languageAnalyzer.analyze(result.text)
+                                withContext(analysisDispatcher) {
+                                    languageAnalyzer.analyze(result.text)
+                                }
                             } catch (cancellation: CancellationException) {
                                 throw cancellation
                             } catch (_: RuntimeException) {
-                                fallbackSegmenter.segment(result.text)
+                                withContext(analysisDispatcher) {
+                                    fallbackSegmenter.segment(result.text)
+                                }
                             }
                         if (currentGeneration != analysisGeneration) return@launch
                         isAnalyzing.value = false

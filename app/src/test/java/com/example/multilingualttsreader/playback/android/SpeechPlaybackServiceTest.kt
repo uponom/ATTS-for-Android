@@ -5,11 +5,14 @@ import android.content.Intent
 import android.os.Looper
 import com.example.multilingualttsreader.analysis.DeterministicLanguageAnalyzer
 import com.example.multilingualttsreader.domain.SourceRange
+import com.example.multilingualttsreader.intake.SharedTextError
+import com.example.multilingualttsreader.intake.SharedTextValidator
 import com.example.multilingualttsreader.playback.SpeechPlaybackController
 import com.example.multilingualttsreader.speech.FakeSpeechProvider
 import com.example.multilingualttsreader.speech.SpeechPhase
 import com.example.multilingualttsreader.speech.provider.SpeechEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,6 +155,17 @@ class SpeechPlaybackServiceTest {
         )
     }
 
+    @Test
+    fun `service command rejects oversized text before focus or synthesis`() {
+        val oversized = "a".repeat(SharedTextValidator.DEFAULT_MAX_UTF16_LENGTH + 1)
+
+        start(SpeechPlaybackService.ACTION_SPEAK, oversized)
+
+        assertEquals(0, audioFocus.requestCount)
+        assertTrue(provider.requests.isEmpty())
+        assertEquals(SharedTextError.TEXT_TOO_LARGE, service.playbackState().inputError)
+    }
+
     private fun start(
         action: String,
         text: String? = null,
@@ -180,6 +194,7 @@ class TestSpeechPlaybackService : SpeechPlaybackService() {
             provider = provider,
             scope = scope,
             languageAnalyzer = DeterministicLanguageAnalyzer(),
+            analysisDispatcher = Dispatchers.Main.immediate,
         )
 
     override fun createAudioFocus(onChange: (PlaybackAudioFocusChange) -> Unit): PlaybackAudioFocus {

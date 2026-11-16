@@ -360,6 +360,25 @@ class MlLanguageAnalyzerTest {
         }
 
     @Test
+    fun `bounds unique ML requests and falls back for the remainder`() =
+        runTest {
+            val detector = FakeLanguageDetector()
+            val analyzer = MlLanguageAnalyzer(detector, maxPredictionCacheEntries = 2)
+            val source = "alpha beta gamma delta"
+
+            val document = analyzer.analyze(source)
+
+            assertEquals(2, detector.calls.size)
+            assertEquals(source, document.originalText)
+            assertEquals(
+                source.length,
+                document.segments
+                    .last()
+                    .range.end,
+            )
+        }
+
+    @Test
     fun `falls back after detector failure and closes detector`() =
         runTest {
             val detector = FakeLanguageDetector(failure = IllegalStateException("sanitized test failure"))

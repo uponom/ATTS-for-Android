@@ -439,13 +439,50 @@ pass.
 scans, local commit, and push. Physical-device reproduction of a rare external
 TTS process interruption remains a later manual check.
 
+## Milestone 15: security hardening — complete
+
+**Dependencies:** version 1.8 recovery behavior, exact-text invariants, and the
+local-only Android provider.
+
+**Work:** require an explicitly enumerated non-network Android voice before
+every speech submission; reject oversized and pathologically alternating
+shared input; run analysis on a bounded background dispatcher; replace repeated
+context scans with linear passes; bound the per-analysis ML cache; move to API
+37 and patched Gradle/AGP/Kotlin versions; pin the wrapper checksum; add strict
+dependency locks and checksum/signature verification; adopt the stable
+`io.github.uponom.multilingualttsreader` application ID; and make distributable
+release packaging require externally supplied signing credentials. Bump the
+application to 1.9.
+
+**Risks:** an installed TTS engine is an external component and can misreport
+its voice behavior; limits must not alter accepted text or UTF-16 ranges;
+off-main analysis must retain cancellation and stale-result suppression;
+dependency verification data can become a rubber stamp if updates are not
+reviewed; an application ID or signing-key change after publication breaks the
+Android update path.
+
+**Acceptance:** no text reaches `speak()` unless the exact locale has a
+successfully selected advertised-local voice; accepted input is exact and
+within fixed length/script-run bounds; adversarial analysis has bounded cache
+and linear context resolution; the strict locked build works offline; API 37
+and patched toolchain versions build successfully; debug packaging remains
+available; release packaging fails without all external signing inputs; the
+final APK retains no Internet/network-state permission or signing material.
+
+**Verification:** focused intake/analyzer/provider tests, strict offline Gradle
+configuration, the standard format/unit/lint/debug/check tasks, APK manifest
+and certificate inspection, wrapper/key/checksum review, secret/log scans, and
+`git diff --check`. Audible voice behavior and installed-engine honesty still
+require a physical device and are not claimed by local tests.
+
 ## Deliberate non-goals and unresolved assumptions
 
 Version 1.x excludes cloud/network providers, credentials, accounts, history,
 database, OCR, translation, analytics, accessibility services,
-voice selection, native pause/resume, dynamic plugins, and generic HTTP
-builders. Version 1.8 has no settings screen or user-setting persistence: dark
-theme and silent emoji are deliberate defaults until that UI is designed. The
+user-selectable voice configuration, native pause/resume, dynamic plugins, and
+generic HTTP builders. Version 1.9 has no settings screen or user-setting
+persistence: dark theme and silent emoji are deliberate defaults until that UI
+is designed. The
 single expiring failure diagnostic is operational state, not a user setting.
 English defaults to `en-US`; `en-GB` remains a source-level extension. UI text
 is English. Rate is not persisted. Actual voice quality, residual boundary

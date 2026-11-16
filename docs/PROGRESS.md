@@ -2,12 +2,17 @@
 
 ## Current milestone
 
-Milestone 14 complete: version 1.8 adds bounded Android TTS service recovery,
-remaining-range locale preflight, per-engine availability caching, typed error
-distinctions, and one privacy-safe seven-day failure diagnostic. All 101
-JVM/Robolectric tests, formatting, lint, debug build, Gradle `check`, APK
-permission inspection, and security scans pass. Device reproduction of an
-external TTS process interruption remains a manual follow-up.
+Milestone 15 complete: version 1.9 fixes security-audit findings 1, 2, 3, 4, 6,
+8, and 9. Android TTS now fails closed unless an explicitly selected voice is
+advertised as local; untrusted input, analysis work, and ML caching are bounded;
+the build uses API 37 and patched Gradle/AGP/Kotlin versions with strict locks
+and artifact verification; the stable application ID and external release
+signing policy are enforced. All 107 JVM/Robolectric tests, formatting, lint,
+debug build, Gradle `check`, strict offline configuration, APK inspection, and
+repository security scans pass. On 2026-11-16, all six bundled-ML
+instrumentation tests and the foreground playback smoke tests also passed on a
+physical Xiaomi M2002J9G running Android 12 (API 31). Pronunciation quality is
+still a human listening check rather than an ADB-verifiable result.
 
 ## Completed work
 
@@ -382,20 +387,52 @@ external TTS process interruption remains a manual follow-up.
 - Production logging, credential/key, machine-path, permission, and
   `git diff --check` scans passed. The debug APK is 18,198,129 bytes with
   SHA-256 `c913a34e45456dc2a526ebaa12399e5b8ae7d16c237aa765ab1f4c17eb0f3056`.
+- Required an explicitly enumerated non-network Android voice per locale and
+  calls `setVoice` before every speech unit; empty inventory, missing local
+  voice, or selection rejection now stops before `speak` receives text.
+- Added duplicate intake/service validation at 100,000 UTF-16 code units and
+  20,000 script runs, exact accepted-text preservation, background analysis,
+  linear context passes, binary fallback lookup, and a 2,048-entry ML cache
+  limit.
+- Upgraded to Gradle 9.8.2, Android Gradle Plugin 9.5.1, Kotlin 2.4.21, and
+  compile/target SDK 37; pinned and verified the distribution and wrapper JAR
+  SHA-256 values.
+- Added strict dependency locking for the settings/application graphs and
+  strict checksum/PGP verification with an armored public-key ring. A strict
+  offline Gradle task succeeds without accepting an unrecorded artifact.
+- Adopted application ID `io.github.uponom.multilingualttsreader`, version code
+  10 / name 1.9, and external-only release signing. The release-signing guard
+  fails as designed when its four environment inputs are absent.
+- Focused intake/analyzer/service/provider tests passed, followed by
+  `ktlintCheck`, all 107 JVM/Robolectric tests, `lintDebug`, `assembleDebug`,
+  and `check`.
+- AAPT confirmed version code 10 / name 1.9, minSdk 26, target/compile SDK 37,
+  and only the two foreground-service permissions plus AndroidX's protected
+  signature receiver permission. No Internet/network-state, notification,
+  wake-lock, storage, microphone, contacts, or accessibility permission is
+  packaged.
+- `apksigner` verified the debug APK's v2 signature and Android Debug
+  certificate. The APK is 18,172,667 bytes with SHA-256
+  `81de1da75aa75cccf53b6eb843730c1c0f4a06d85f5a596489b3871f3634c383`.
+- An OSV batch query for the 15 direct runtime, test, and build-tool Maven
+  coordinates returned no known advisories for the selected versions.
 
 ## Current failures
 
 None. All repository-local automated checks pass. Android lint exits
-successfully with zero errors and eleven dependency/toolchain availability
-warnings; these remain deferred to a dedicated
-compatibility-reviewed upgrade.
+successfully with zero errors and seven version-availability warnings. Gradle
+9.9.0 and several newer runtime/test dependencies are available, but the
+security fix deliberately uses the reviewed Gradle 9.8.2 / AGP 9.5.1 / Kotlin
+2.4.21 combination rather than expanding this milestone into unrelated
+compatibility upgrades.
 
 ## Decisions made
 
 - Use one app module and enforce architecture with package/import boundaries.
 - Support `ru-RU`, `uk-UA`, `en-US`, and `de-DE` with hybrid bundled-ML
   analysis and deterministic fallback.
-- Use SDK 36 and JDK 17; run Robolectric Android tests against SDK 35.
+- Use compile/target SDK 37 and JDK 17; run Robolectric Android tests against
+  SDK 35.
 - Declare only Android's normal `FOREGROUND_SERVICE` and
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions; retain no runtime-granted,
   network, wake-lock, storage, microphone, or accessibility permissions and
@@ -463,32 +500,92 @@ compatibility-reviewed upgrade.
 - Persist exactly one sanitized diagnostic rather than a log. Overwrite on
   failure, expire after seven days, and never include text, offsets, stack
   traces, credentials, or provider request bodies.
+- Treat advertised-local voice selection as mandatory and fail before
+  synthesis rather than allowing an implicit network-capable engine default.
+  The installed TTS engine remains a device-owner-selected external trust
+  boundary whose honesty cannot be proven by the app.
+- Bound accepted input, script-run complexity, ML prediction caching, and
+  background analysis concurrency without altering accepted text or UTF-16
+  offsets.
+- Lock dependency resolution and verify checksums/signatures strictly; every
+  update to lock or verification metadata requires provenance review.
+- Keep release signing credentials outside Gradle/repository files and block
+  distributable packaging unless the complete external configuration exists.
+- Installed version 1.9 on a Xiaomi M2002J9G running Android 12 (API 31) with
+  Google Speech Services as the default engine. All six real-model connected
+  tests passed, and cold share, repeated share into the existing Activity,
+  four-locale playback, Stop/Continue, and more than 70 seconds of screen-off
+  foreground playback completed without an application error.
+- Confirmed on the device that the playback notification contains only the
+  application name, sanitized state, and controls; it does not contain shared
+  text. The installed package requests only the two foreground-service
+  permissions plus AndroidX's protected signature receiver permission.
+- Removed the legacy `com.example.multilingualttsreader` installation from the
+  test phone after explicit approval. Package-manager resolution now exposes
+  only the stable `io.github.uponom.multilingualttsreader` share target.
 
 ## Remaining work
 
-- Install version 1.8 on the intended phone and exercise Continue after a
-  mixed-language prefix, transient audio-focus interruption, Technical details
-  copy/Clear, and expiry/recreation behavior where practical.
+- Manually exercise transient audio-focus interruption, Technical details
+  copy/Clear, diagnostic expiry/recreation, and audible Continue accuracy after
+  a mixed-language prefix where practical.
+- Reproduce an actual external TTS process loss only in a controlled device
+  session. The non-destructive `am kill com.google.android.tts` attempt left the
+  active process PID unchanged, so engine-death recovery is not claimed.
 - Continue the broader manual checklist for missing voices, other engines,
   decimals, punctuation pauses, and very long playback where useful.
 - For a genuinely consistent timbre across all languages, implement the first
   BYOK cloud provider using one multilingual voice rather than heuristically
   matching unrelated Android locale voices.
-- Consider a separate, compatibility-reviewed dependency/toolchain upgrade
-  before starting the next product release.
+- Review the seven version-availability lint warnings in a separate
+  compatibility-tested dependency update.
 
 ## Blockers
 
-None. ADB cannot judge pronunciation quality; that remains a manual listening
-check.
+None. ADB cannot judge pronunciation quality or prove that an external TTS
+engine's local-voice metadata is truthful. A safe `am kill` did not terminate
+the active Google TTS process; a more disruptive `force-stop` was deliberately
+not used.
 
 ## Next action
 
-Install version 1.8 on the intended phone and manually exercise the rare TTS
-interruption/recovery path; automated fake-engine tests cover it without
-claiming that Android or the installed Google engine was actually terminated.
+Listen to the installed version 1.9 across all four locales. Exercise the rare
+TTS interruption/recovery path only in a controlled session where
+force-stopping the external engine is acceptable; fake-engine tests cover the
+recovery logic without claiming that the installed engine was terminated.
 
 ## Final verification record
+
+Version 1.9 final record, 2026-11-10 (Europe/Berlin): 107 JVM/Robolectric tests,
+ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero errors
+and seven version-availability warnings. Strict dependency verification and
+locking also pass offline. The debug APK is 18,172,667 bytes with SHA-256
+`81de1da75aa75cccf53b6eb843730c1c0f4a06d85f5a596489b3871f3634c383`;
+`apksigner` verifies its v2 Android Debug signature. AAPT confirms application
+ID `io.github.uponom.multilingualttsreader`, version code 10 / name 1.9, minSdk
+26, target/compile SDK 37, and no Internet, network-state, notification,
+wake-lock, storage, microphone, contacts, or accessibility permission. Local
+voice enforcement, intake bounds, off-main/bounded analysis, dependency supply
+chain controls, and the release-signing guard were verified automatically.
+
+Physical-device addendum, 2026-11-16: Gradle ran six instrumentation tests on a
+Xiaomi M2002J9G with Android 12 (API 31), with zero failures, errors, or skips.
+The exact version 1.9 APK above installed successfully. Google Speech Services
+accepted the explicit local-voice path for English, German, Russian, and
+Ukrainian text; a cold share reached `Completed`, and a repeated share was
+delivered to the already running Activity and reached `Speaking`. UI-driven
+Stop and Continue produced `Stopped` and `Speaking` respectively. With the
+speech rate set to 0.5x, playback stayed `Speaking`, the process PID remained
+alive, and `SpeechPlaybackService` remained foreground after more than 70
+seconds with the display in `Dozing`. The notification contained no shared
+text, and app-PID error-level logcat was empty. The installed package exposes a
+`text/plain` share target and has no Internet or other prohibited permission.
+Audible pronunciation/voice quality and actual external-engine death recovery
+remain unclaimed. The legacy application-ID package was subsequently removed;
+package-manager resolution now returns only the stable application-ID share
+target.
+
+Previous version 1.8 record:
 
 Version 1.8 final record, 2026-11-06 (Europe/Berlin): 101 JVM/Robolectric
 tests, ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero

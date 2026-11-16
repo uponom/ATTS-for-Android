@@ -22,6 +22,8 @@
     <string name="error_missing_text">The share did not include text.</string>
     <string name="error_invalid_text">The shared text could not be read safely.</string>
     <string name="error_empty_text">The shared text is empty.</string>
+    <string name="error_text_too_large">The shared text is too large to process safely.</string>
+    <string name="error_text_too_complex">The shared text has too many language or symbol transitions to process safely.</string>
     <string name="error_audio_focus_unavailable">Audio playback is currently unavailable.</string>
     <string name="error_foreground_service_unavailable">Background speech could not be started.</string>
     <string name="error_tts_initialization">Android Text-to-Speech could not initialize.</string>

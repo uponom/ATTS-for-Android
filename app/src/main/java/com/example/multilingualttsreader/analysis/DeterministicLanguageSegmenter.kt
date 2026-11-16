@@ -118,11 +118,17 @@ class DeterministicLanguageSegmenter : LanguageSegmenter {
     }
 
     private fun resolveUnknownScriptTokens(tokens: List<Token>) {
+        val nearestRight = nearestInitiallyClassifiedToRight(tokens)
+        val nearestLeft = mutableMapOf<ScriptGroup, Token>()
         tokens.forEachIndexed { index, token ->
-            if (token.script == ScriptGroup.NEUTRAL || token.locale != null) {
+            if (token.script == ScriptGroup.NEUTRAL) {
                 return@forEachIndexed
             }
-            val inherited = nearestClassifiedToken(tokens, index, token.script)
+            if (token.locale != null) {
+                nearestLeft[token.script] = token
+                return@forEachIndexed
+            }
+            val inherited = nearestClassifiedToken(token, nearestLeft[token.script], nearestRight[index])
             if (inherited != null) {
                 token.classify(
                     inherited.locale ?: error("Classified token requires locale"),
@@ -142,25 +148,28 @@ class DeterministicLanguageSegmenter : LanguageSegmenter {
                     DetectionReason.DEFAULT_ENGLISH,
                 )
             }
+            nearestLeft[token.script] = token
         }
     }
 
+    private fun nearestInitiallyClassifiedToRight(tokens: List<Token>): Array<Token?> {
+        val result = arrayOfNulls<Token>(tokens.size)
+        val nearest = mutableMapOf<ScriptGroup, Token>()
+        for (index in tokens.lastIndex downTo 0) {
+            val token = tokens[index]
+            result[index] = nearest[token.script]
+            if (token.script != ScriptGroup.NEUTRAL && token.locale != null) {
+                nearest[token.script] = token
+            }
+        }
+        return result
+    }
+
     private fun nearestClassifiedToken(
-        tokens: List<Token>,
-        index: Int,
-        script: ScriptGroup,
+        current: Token,
+        left: Token?,
+        right: Token?,
     ): Token? {
-        val current = tokens[index]
-        val left =
-            (index - 1 downTo 0)
-                .asSequence()
-                .map { tokens[it] }
-                .firstOrNull { it.script == script && it.locale != null }
-        val right =
-            (index + 1 until tokens.size)
-                .asSequence()
-                .map { tokens[it] }
-                .firstOrNull { it.script == script && it.locale != null }
         if (left == null) return right
         if (right == null) return left
         val leftDistance = current.range.start - left.range.end
@@ -168,11 +177,26 @@ class DeterministicLanguageSegmenter : LanguageSegmenter {
         return if (leftDistance <= rightDistance) left else right
     }
 
+    private fun nearestClassifiedLocalesToRight(tokens: List<Token>): Array<LocaleTag?> {
+        val result = arrayOfNulls<LocaleTag>(tokens.size)
+        var nearest: LocaleTag? = null
+        for (index in tokens.lastIndex downTo 0) {
+            val token = tokens[index]
+            result[index] = nearest
+            if (token.script != ScriptGroup.NEUTRAL) nearest = token.locale
+        }
+        return result
+    }
+
     private fun resolveNeutralTokens(tokens: List<Token>) {
+        val nearestRight = nearestClassifiedLocalesToRight(tokens)
+        var previous: LocaleTag? = null
         tokens.forEachIndexed { index, token ->
-            if (token.script != ScriptGroup.NEUTRAL) return@forEachIndexed
-            val previous = (index - 1 downTo 0).firstNotNullOfOrNull { tokens[it].locale }
-            val next = (index + 1 until tokens.size).firstNotNullOfOrNull { tokens[it].locale }
+            if (token.script != ScriptGroup.NEUTRAL) {
+                previous = token.locale
+                return@forEachIndexed
+            }
+            val next = nearestRight[index]
             token.classify(
                 previous ?: next ?: SupportedLocales.EnglishUnitedStates,
                 DetectionConfidence.LOW,
@@ -182,6 +206,7 @@ class DeterministicLanguageSegmenter : LanguageSegmenter {
                     DetectionReason.DEFAULT_ENGLISH
                 },
             )
+            previous = token.locale
         }
     }
 
