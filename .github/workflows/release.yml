@@ -60,7 +60,11 @@ jobs:
 
       - name: Install Android SDK components
         shell: bash
-        run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "platform-tools"
+          "platforms;android-37.0"
+          "build-tools;37.0.0"
 
       - name: Restore release keystore
         shell: bash
