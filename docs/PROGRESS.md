@@ -2,11 +2,12 @@
 
 ## Current milestone
 
-Milestone 16 in progress: GitHub Actions now provides a clean CI build for pull
+Milestone 16 complete: GitHub Actions now provides a clean CI build for pull
 requests and `main`, plus a tag-gated signed release workflow that verifies the
 certificate, application ID, zero-network permission boundary, and checksums
-before publishing APK/AAB assets to GitHub Releases. The first `v1.9` workflow
-run and published release remain to be recorded after remote verification.
+before publishing APK/AAB assets. Pull request #1 and the resulting `main` CI
+run passed. Tag `v1.9` produced the first signed GitHub Release on 2026-11-23;
+the downloaded release assets were independently reverified after publication.
 
 Milestone 15 complete: version 1.9 fixes security-audit findings 1, 2, 3, 4, 6,
 8, and 9. Android TTS now fails closed unless an explicitly selected voice is
@@ -422,6 +423,22 @@ still a human listening check rather than an ADB-verifiable result.
   `81de1da75aa75cccf53b6eb843730c1c0f4a06d85f5a596489b3871f3634c383`.
 - An OSV batch query for the 15 direct runtime, test, and build-tool Maven
   coordinates returned no known advisories for the selected versions.
+- Added SHA-pinned GitHub Actions workflows for read-only pull-request/`main`
+  CI and tag-gated release publication. GitHub requires full commit-SHA pins,
+  and the `release` environment is restricted to `v*` tags and holds the
+  signing material separately from the repository and pull-request workflow.
+- Pull request CI run `45165313604` passed, followed by `main` CI run
+  `45166300361`. Release run `45167414263` built, signed, verified, and
+  published version 1.9 from commit `80e4a0f`.
+- Published `Multilingual-TTS-Reader-1.9.apk` (14,497,107 bytes, SHA-256
+  `8cf78ad7f9a0bde2166e5e8388fc9224470946d4f9797eb5e2b8b5b496add646`)
+  and `Multilingual-TTS-Reader-1.9.aab` (11,527,343 bytes, SHA-256
+  `7b3709f8f90f9a30e6bda2de7de6c367edabf7b4e998e1aaaf8f8206e623bb6b`),
+  plus `SHA256SUMS.txt`, in the GitHub Release for tag `v1.9`.
+- Downloaded all three published assets and reverified both checksums, the APK
+  v2 signature, AAB JAR signature, stable application ID, forbidden-permission
+  absence, and release certificate SHA-256
+  `F6254E05A610853C27C8ABD15AD2BBB3589BFE90D8311875A01BAED53BBD78E3`.
 
 ## Current failures
 
@@ -555,12 +572,22 @@ not used.
 
 ## Next action
 
-Listen to the installed version 1.9 across all four locales. Exercise the rare
-TTS interruption/recovery path only in a controlled session where
-force-stopping the external engine is acceptable; fake-engine tests cover the
-recovery logic without claiming that the installed engine was terminated.
+Create an independently protected offline backup of the release keystore and
+its recovery information; the current protected local copy and GitHub
+environment secret are not substitutes for an offline backup. Then listen to
+the installed version 1.9 across all four locales. Exercise the rare TTS
+interruption/recovery path only in a controlled session where force-stopping
+the external engine is acceptable; fake-engine tests cover the recovery logic
+without claiming that the installed engine was terminated.
 
 ## Final verification record
+
+CI/CD addendum, 2026-11-23 (Europe/Berlin): pull request #1 CI passed in 6m03s
+and the squash commit on `main` passed CI in 7m04s. The protected release job
+for tag `v1.9` completed in 5m38s and published a non-draft, non-prerelease
+[GitHub Release](https://github.com/uponom/ATTS-for-Android/releases/tag/v1.9)
+with signed APK/AAB files and their SHA-256 manifest. Post-publication download
+and verification matched the recorded hashes and trusted certificate above.
 
 Version 1.9 final record, 2026-11-10 (Europe/Berlin): 107 JVM/Robolectric tests,
 ktlint, Android lint, debug build, and Gradle `check` pass. Lint has zero errors
