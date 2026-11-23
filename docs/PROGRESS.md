@@ -2,6 +2,12 @@
 
 ## Current milestone
 
+Milestone 16 in progress: GitHub Actions now provides a clean CI build for pull
+requests and `main`, plus a tag-gated signed release workflow that verifies the
+certificate, application ID, zero-network permission boundary, and checksums
+before publishing APK/AAB assets to GitHub Releases. The first `v1.9` workflow
+run and published release remain to be recorded after remote verification.
+
 Milestone 15 complete: version 1.9 fixes security-audit findings 1, 2, 3, 4, 6,
 8, and 9. Android TTS now fails closed unless an explicitly selected voice is
 advertised as local; untrusted input, analysis work, and ML caching are bounded;

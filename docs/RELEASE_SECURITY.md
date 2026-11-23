@@ -25,10 +25,22 @@ release-job access, and keep the keystore outside the checkout. Never pass a
 password as a command-line argument or put it in `gradle.properties`,
 `local.properties`, a workflow file, an artifact, or diagnostics.
 
+GitHub Actions stores the base64-encoded keystore as the protected environment
+secret `ATTS_RELEASE_KEYSTORE_BASE64` and restores it only under
+`RUNNER_TEMP`. The four build inputs remain the only values visible to Gradle.
+The public certificate fingerprint is stored as the environment variable
+`ATTS_RELEASE_CERT_SHA256`; the release workflow compares it with the signed
+APK before publishing and also verifies the AAB signature.
+
 Before distribution, verify the certificate fingerprint of the AAB/APK against
 the expected upload certificate and retain an offline backup plus the provider's
 key-reset/recovery procedure. A key rotation must be a separately reviewed
 release operation.
+
+Release tags must exactly match `versionName` and point to a commit reachable
+from `main`. Pull-request CI has read-only repository access and receives no
+release secrets. GitHub Actions dependencies are pinned to full commit SHAs;
+updates require reviewing the upstream release and its resolved commit.
 
 ## Dependency updates
 
