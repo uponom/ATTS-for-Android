@@ -128,6 +128,30 @@ APK using:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## GitHub Actions
+
+Pull requests and pushes to `main` run `.github/workflows/ci.yml` on a clean
+GitHub-hosted runner. The workflow validates the Gradle wrapper, installs JDK
+17 and Android SDK 37, runs the required formatting, JVM/Robolectric, lint,
+debug-build, and Gradle checks, and retains the debug APK and reports as
+short-lived workflow artifacts.
+
+Pushing a version tag that exactly matches `versionName`, for example `v1.9`,
+runs `.github/workflows/release.yml`. The tagged commit must be reachable from
+`main`. The protected `release` environment must provide these secrets:
+
+- `ATTS_RELEASE_KEYSTORE_BASE64`
+- `ATTS_RELEASE_STORE_PASSWORD`
+- `ATTS_RELEASE_KEY_ALIAS`
+- `ATTS_RELEASE_KEY_PASSWORD`
+
+It must also provide the non-secret variable `ATTS_RELEASE_CERT_SHA256` with
+the trusted signing-certificate fingerprint. The workflow builds signed APK
+and AAB files, verifies their signature, application ID, and privacy-sensitive
+permissions, generates SHA-256 checksums, and publishes all three files in a
+GitHub Release. Release credentials are never available to the pull-request
+workflow.
+
 ## Device validation
 
 Install the debug APK on an Android 8.0 or newer device with a TTS engine and
